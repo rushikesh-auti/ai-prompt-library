@@ -1,5 +1,6 @@
 import {
   FiArchive,
+  FiBookmark,
   FiCompass,
   FiFolder,
   FiHeart,
@@ -47,6 +48,11 @@ export default function Sidebar({
       id: "explore",
       label: "Explore",
       icon: FiCompass,
+    },
+    {
+      id: "community-saved",
+      label: "Saved community prompts",
+      icon: FiBookmark,
     },
     {
       id: "favorites",
