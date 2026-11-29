@@ -54,6 +54,13 @@ export default function PromptDetailModal({
               <span className="rounded-full bg-violet-50 px-2.5 py-1 text-xs font-medium text-violet-700 dark:bg-violet-950/50 dark:text-violet-300">
                 {prompt.category}
               </span>
+              <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+                prompt.visibility === "public"
+                  ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
+                  : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+              }`}>
+                {prompt.visibility === "public" ? "Public" : "Private"}
+              </span>
               {prompt.isPinned && (
                 <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
                   Pinned
@@ -74,6 +81,11 @@ export default function PromptDetailModal({
             {prompt.description && (
               <p className="mt-2 text-sm leading-6 text-slate-500 dark:text-slate-400">
                 {prompt.description}
+              </p>
+            )}
+            {prompt.copiedFrom && (
+              <p className="mt-2 text-xs text-slate-400">
+                Adapted from a prompt by {prompt.copiedFromCreatorName || "another creator"}.
               </p>
             )}
           </div>
