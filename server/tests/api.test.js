@@ -9,8 +9,23 @@ jest.mock("../middleware/csrfProtection", () => {
 jest.mock("../services/promptService", () => ({
   getAll: jest.fn(), getTrash: jest.fn(), getSummary: jest.fn(), explore: jest.fn(), getById: jest.fn(), create: jest.fn(), update: jest.fn(), remove: jest.fn(), restore: jest.fn(), permanentlyRemove: jest.fn(), reorder: jest.fn(), bulkAction: jest.fn(), importMany: jest.fn(),
   getVersions: jest.fn(), getVersion: jest.fn(), restoreVersion: jest.fn(),
+  getPublicById: jest.fn(), getCreatorProfile: jest.fn(), getCreatorPrompts: jest.fn(),
 }));
 const service = require("../services/promptService");
+jest.mock("../services/communityService", () => ({
+  getRatingSummary: jest.fn(),
+  setLike: jest.fn(),
+  setBookmark: jest.fn(),
+  setRating: jest.fn(),
+  createCopy: jest.fn(),
+  listBookmarks: jest.fn(),
+  listComments: jest.fn(),
+  createComment: jest.fn(),
+  updateComment: jest.fn(),
+  deleteComment: jest.fn(),
+  createReport: jest.fn(),
+}));
+const communityService = require("../services/communityService");
 jest.mock("../services/collectionService", () => ({
   getAll: jest.fn(), create: jest.fn(), update: jest.fn(), remove: jest.fn(),
 }));
@@ -126,6 +141,53 @@ describe("prompt API integration", () => {
   });
   test("rejects invalid prompt query parameters", async () => {
     await request(app).get("/api/prompts?page=0&limit=1000").expect(400);
+  });
+  test("serves public explore results with validated server pagination", async () => {
+    service.explore.mockResolvedValue({
+      prompts: [{ _id: id, title: "Public prompt" }],
+      total: 17,
+      page: 2,
+      limit: 5,
+      pages: 4,
+    });
+    const response = await request(app)
+      .get("/api/explore?search=writing&sort=likes&page=2&limit=5")
+      .expect(200);
+    expect(response.body).toMatchObject({
+      success: true,
+      count: 17,
+      data: [{ title: "Public prompt" }],
+      pagination: { total: 17, page: 2, limit: 5, pages: 4 },
+    });
+    expect(service.explore).toHaveBeenCalledWith(
+      { search: "writing", sort: "likes", page: 2, limit: 5 },
+      undefined,
+    );
+    await request(app).get("/api/explore?page=0").expect(400);
+    await request(app).get("/api/explore/not-an-id").expect(400);
+  });
+  test("requires authentication and validates community interactions", async () => {
+    communityService.setLike.mockResolvedValue({ liked: true, likeCount: 1 });
+    await request(app)
+      .put(`/api/community/prompts/${id}/like`)
+      .send({ enabled: true })
+      .expect(200, {
+        success: true,
+        data: { liked: true, likeCount: 1 },
+      });
+    expect(communityService.setLike).toHaveBeenCalledWith(
+      id,
+      "507f1f77bcf86cd799439011",
+      true,
+    );
+    await request(app)
+      .put(`/api/community/prompts/${id}/like`)
+      .send({ liked: true })
+      .expect(400);
+    await request(app)
+      .post(`/api/community/prompts/${id}/reports`)
+      .send({ reason: "invalid" })
+      .expect(400);
   });
   test("validates and delegates authenticated bulk prompt actions", async () => {
     service.bulkAction.mockResolvedValue({ affected: 1 });

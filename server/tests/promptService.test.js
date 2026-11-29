@@ -11,6 +11,9 @@ jest.mock("../models/Prompt", () => ({
   insertMany: jest.fn(),
   exists: jest.fn(),
 }));
+jest.mock("../models/PromptCommunityInteraction", () => ({
+  find: jest.fn(),
+}));
 jest.mock("../models/PromptVersion", () => ({
   create: jest.fn(),
   findOne: jest.fn(),
@@ -79,24 +82,98 @@ describe("prompt service", () => {
   test("explore queries only public prompts and excludes private fields", async () => {
     const query = {
       select: jest.fn().mockReturnThis(),
+      populate: jest.fn().mockReturnThis(),
       sort: jest.fn().mockReturnThis(),
+      skip: jest.fn().mockReturnThis(),
       limit: jest.fn().mockResolvedValue([{ title: "Public prompt" }]),
     };
     Prompt.find.mockReturnValue(query);
+    Prompt.countDocuments.mockResolvedValue(1);
     await service.explore({
       search: "writing",
       category: "Marketing",
       tag: "email",
+      page: 1,
+      limit: 12,
     });
     expect(Prompt.find).toHaveBeenCalledWith({
       visibility: "public",
       isDeleted: { $ne: true },
+      $or: [{ owner: { $type: "objectId" } }, { isSample: true }],
       category: "Marketing",
       tags: "email",
       $text: { $search: "writing" },
     });
     expect(query.select).toHaveBeenCalledWith(
-      "-owner -isFavorite -isPinned -order -isDeleted -deletedAt",
+      expect.stringContaining("owner"),
+    );
+    expect(query.populate).toHaveBeenCalledWith({
+      path: "owner",
+      select: "name createdAt",
+    });
+    expect(query.skip).toHaveBeenCalledWith(0);
+    expect(query.limit).toHaveBeenCalledWith(12);
+  });
+  test("returns public details with a safe creator projection and hides private prompts", async () => {
+    const publicPromptQuery = {
+      select: jest.fn().mockReturnThis(),
+      populate: jest.fn().mockResolvedValue({
+        _id: "507f1f77bcf86cd799439011",
+        title: "Public prompt",
+        content: "This is complete public prompt content.",
+        visibility: "public",
+        owner: {
+          _id: "507f1f77bcf86cd799439012",
+          name: "Creator",
+          email: "private@example.com",
+        },
+      }),
+    };
+    Prompt.findOne.mockReturnValue(publicPromptQuery);
+    const publicDetail = await service.getPublicById("507f1f77bcf86cd799439011");
+    expect(publicDetail).toMatchObject({
+      title: "Public prompt",
+      creator: { _id: "507f1f77bcf86cd799439012", name: "Creator" },
+      likedByMe: false,
+      bookmarkedByMe: false,
+    });
+    expect(publicDetail.creator).not.toHaveProperty("email");
+    expect(publicPromptQuery.select).toHaveBeenCalledWith(
+      expect.stringContaining("owner"),
+    );
+
+    Prompt.findOne.mockReturnValue({
+      select: jest.fn().mockReturnThis(),
+      populate: jest.fn().mockResolvedValue(null),
+    });
+    await expect(
+      service.getPublicById("507f1f77bcf86cd799439013"),
+    ).rejects.toMatchObject({ statusCode: 404 });
+  });
+  test("creates new prompts as public unless the owner explicitly chooses private", async () => {
+    const prompt = {
+      _id: "507f1f77bcf86cd799439011",
+      title: "Public prompt",
+      content: "This is valid prompt content.",
+      category: "Coding",
+    };
+    Prompt.create.mockResolvedValue(prompt);
+    PromptVersion.create.mockResolvedValue({});
+    await service.create(prompt, "507f1f77bcf86cd799439012");
+    expect(Prompt.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        visibility: "public",
+        publishedAt: expect.any(Date),
+        owner: "507f1f77bcf86cd799439012",
+      }),
+    );
+    Prompt.create.mockResolvedValue(prompt);
+    await service.create(
+      { ...prompt, visibility: "private" },
+      "507f1f77bcf86cd799439012",
+    );
+    expect(Prompt.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({ visibility: "private", publishedAt: null }),
     );
   });
   test("soft deletes an owned prompt without removing its organization", async () => {

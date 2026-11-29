@@ -22,9 +22,13 @@ jest.mock("../services/authService", () => ({
     csrfToken: mockCsrfToken,
   })),
 }));
+jest.mock("../services/promptService", () => ({
+  explore: jest.fn(),
+}));
 
 const User = require("../models/User");
 const authService = require("../services/authService");
+const promptService = require("../services/promptService");
 const createApp = require("../app");
 const user = {
   _id: { toString: () => USER_ID },
@@ -53,6 +57,13 @@ describe("authentication API", () => {
     authService.register.mockResolvedValue(user);
     authService.login.mockResolvedValue(user);
     User.findById.mockResolvedValue(user);
+    promptService.explore.mockResolvedValue({
+      prompts: [],
+      total: 0,
+      page: 1,
+      limit: 12,
+      pages: 1,
+    });
   });
 
   test("registers an account and establishes a protected session", async () => {
@@ -89,7 +100,7 @@ describe("authentication API", () => {
       });
   });
 
-  test("rejects unauthenticated access and invalid registration data", async () => {
+  test("protects personal APIs while keeping public discovery open", async () => {
     await request(app).get("/api/auth/me").expect(401);
     await request(app)
       .get("/api/prompts")
@@ -98,7 +109,14 @@ describe("authentication API", () => {
       .get("/api/prompts/507f1f77bcf86cd799439011/versions")
       .expect(401);
     await request(app).get("/api/collections").expect(401);
-    await request(app).get("/api/explore").expect(401);
+    await request(app)
+      .get("/api/explore")
+      .expect(200, {
+        success: true,
+        count: 0,
+        data: [],
+        pagination: { total: 0, page: 1, limit: 12, pages: 1 },
+      });
     await request(app)
       .post("/api/auth/register")
       .set("Origin", "http://localhost:5173")

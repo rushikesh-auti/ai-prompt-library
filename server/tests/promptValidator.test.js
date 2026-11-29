@@ -17,6 +17,12 @@ describe("prompt validators", () => {
     const result = createPromptSchema.parse({ ...validPrompt, title: "  React Code Review  " });
     expect(result.title).toBe("React Code Review");
     expect(result.isFavorite).toBe(false);
+    expect(result.visibility).toBe("public");
+  });
+  test("accepts explicit visibility while keeping imports private by default", () => {
+    expect(createPromptSchema.parse({ ...validPrompt, visibility: "private" }).visibility).toBe("private");
+    expect(updatePromptSchema.parse({ visibility: "private" })).toEqual({ visibility: "private" });
+    expect(importPromptsSchema.parse([validPrompt])[0]).not.toHaveProperty("visibility");
   });
   test("rejects missing content and unknown fields", () => {
     expect(createPromptSchema.safeParse({ ...validPrompt, content: "short" }).success).toBe(false);
