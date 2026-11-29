@@ -83,6 +83,11 @@ export interface Prompt {
   updatedAt: string;
   visibility?: "private" | "public";
   isSample?: boolean;
+  publishedAt?: string | null;
+  likeCount?: number;
+  copyCount?: number;
+  copiedFrom?: string | null;
+  copiedFromCreatorName?: string;
   isTemplate: boolean;
   variables: PromptVariable[];
   provider: AIProvider | null;
@@ -111,6 +116,7 @@ export interface CreatePromptData {
   isFavorite?: boolean;
   isPinned?: boolean;
   order?: number;
+  visibility?: "private" | "public";
 }
 
 export interface PromptImportSummary {

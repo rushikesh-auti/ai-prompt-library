@@ -48,6 +48,7 @@ interface FormValues {
   title: string;
   content: string;
   category: Category;
+  visibility: "private" | "public";
   description: string;
   tagsInput: string;
   isTemplate: boolean;
@@ -81,6 +82,7 @@ export default function PromptForm({
       title: "",
       content: "",
       category: "Coding",
+      visibility: "public",
       description: "",
       tagsInput: "",
       isTemplate: false,
@@ -137,6 +139,7 @@ export default function PromptForm({
         title: prompt.title,
         content: prompt.content,
         category: prompt.category,
+        visibility: prompt.visibility ?? "private",
         description: prompt.description,
         tagsInput: prompt.tags.join(", "),
         isTemplate: prompt.isTemplate ?? false,
@@ -157,6 +160,7 @@ export default function PromptForm({
         title: "",
         content: "",
         category: "Coding",
+        visibility: "public",
         description: "",
         tagsInput: "",
         isTemplate: false,
@@ -200,6 +204,7 @@ export default function PromptForm({
       title: values.title.trim(),
       content: promptContent,
       category: values.category,
+      visibility: values.visibility,
       description: values.description.trim(),
       tags,
       isTemplate: values.isTemplate,
@@ -338,6 +343,26 @@ export default function PromptForm({
                 {...register("description")}
                 className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-slate-600 dark:focus:ring-slate-700"
               />
+            </div>
+
+            <div>
+              <label
+                htmlFor="visibility"
+                className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300"
+              >
+                Visibility
+              </label>
+              <select
+                id="visibility"
+                {...register("visibility")}
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-slate-600 dark:focus:ring-slate-700"
+              >
+                <option value="public">Public — discoverable by the community</option>
+                <option value="private">Private — only visible in your library</option>
+              </select>
+              <p className="mt-1.5 text-xs text-slate-400">
+                New prompts are public by default. You can change this later.
+              </p>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2">

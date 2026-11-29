@@ -46,7 +46,7 @@ import { useTheme } from "../hooks/useTheme";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { toPortablePromptData } from "../utils/promptStorage";
 
-import type { Category, CreatePromptData, ExplorePrompt, Prompt, PromptQuery } from "../types/prompt";
+import type { Category, CreatePromptData, Prompt, PromptQuery } from "../types/prompt";
 import type { CollectionInput, PromptCollection } from "../types/collection";
 
 export default function Dashboard() {
@@ -160,6 +160,14 @@ export default function Dashboard() {
   //  SIDEBAR NAVIGATION
 
   const handleViewChange = (view: string) => {
+    if (view === "explore") {
+      navigate("/community");
+      return;
+    }
+    if (view === "community-saved") {
+      navigate("/community/saved");
+      return;
+    }
     setActiveView(view);
     setOrganizationLoading(view === "collections" || view === "folders");
     setSearch("");
@@ -486,6 +494,7 @@ export default function Dashboard() {
           provider: prompt.provider,
           model: prompt.model,
           temperature: prompt.temperature,
+          visibility: prompt.visibility ?? "private",
           isFavorite: false,
           isPinned: false,
         }),
@@ -498,26 +507,6 @@ export default function Dashboard() {
       toast.error(
         typeof error === "string" ? error : "Failed to duplicate prompt",
       );
-    }
-  };
-
-  const handleSaveExplorePrompt = async (prompt: ExplorePrompt) => {
-    try {
-      await dispatch(
-        addPrompt({
-          title: prompt.title,
-          content: prompt.content,
-          category: prompt.category,
-          tags: prompt.tags,
-          description: prompt.description,
-          isFavorite: false,
-          isPinned: false,
-        }),
-      ).unwrap();
-      dispatch(fetchPromptSummary());
-      toast.success("Added to your private prompts");
-    } catch (saveError) {
-      toast.error(typeof saveError === "string" ? saveError : "Could not save this prompt");
     }
   };
 
@@ -806,7 +795,6 @@ export default function Dashboard() {
         <DashboardLayout {...layoutProps}>
           <ExplorePage
             search={search}
-            onSave={handleSaveExplorePrompt}
           />
         </DashboardLayout>
         {formOpen && <PromptForm key={editingPrompt?._id ?? "new"} prompt={editingPrompt} loading={loading} onSubmit={handleSubmit} onClose={handleCloseForm} />}
