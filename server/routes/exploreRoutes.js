@@ -1,7 +1,8 @@
 const express = require("express");
-const authenticate = require("../middleware/authenticate");
-const { explorePrompts } = require("../controllers/promptController");
+const optionalAuthenticate = require("../middleware/optionalAuthenticate");
+const communityController = require("../controllers/communityController");
 
 const router = express.Router();
-router.get("/", authenticate, explorePrompts);
+router.get("/", optionalAuthenticate, communityController.explorePrompts);
+router.get("/:id", optionalAuthenticate, communityController.getPublicPrompt);
 module.exports = router;
