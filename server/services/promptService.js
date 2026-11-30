@@ -1,8 +1,10 @@
 const Prompt = require("../models/Prompt");
+const PromptCommunityInteraction = require("../models/PromptCommunityInteraction");
 const PromptVersion = require("../models/PromptVersion");
 const PromptTestCase = require("../models/PromptTestCase");
 const PromptEvaluation = require("../models/PromptEvaluation");
 const Collection = require("../models/Collection");
+const User = require("../models/User");
 const ApiError = require("../errors/ApiError");
 const {
   getMissingRequiredVariables,
@@ -11,6 +13,9 @@ const {
 } = require("../utils/promptVariables");
 
 const activePromptFilter = { isDeleted: { $ne: true } };
+const publicOwnerFilter = {
+  $or: [{ owner: { $type: "objectId" } }, { isSample: true }],
+};
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const versionedFields = [
   "title",
@@ -188,15 +193,203 @@ const getSummary = async (ownerId) => {
   return summary || { total: 0, favorites: 0, pinned: 0, categories: 0 };
 };
 
-const explore = async ({ search = "", category, tag }) => {
-  const query = { visibility: "public", ...activePromptFilter };
+const publicPromptFields = [
+  "_id",
+  "title",
+  "content",
+  "structuredPrompt",
+  "evaluationCriteria",
+  "category",
+  "tags",
+  "description",
+  "isTemplate",
+  "variables",
+  "provider",
+  "model",
+  "temperature",
+  "isSample",
+  "visibility",
+  "publishedAt",
+  "createdAt",
+  "owner",
+  "likeCount",
+  "copyCount",
+  "copiedFrom",
+  "copiedFromCreatorName",
+].join(" ");
+const toPublicPrompt = (prompt) => {
+  const source = typeof prompt.toObject === "function" ? prompt.toObject() : prompt;
+  return {
+    _id: source._id,
+    title: source.title,
+    content: source.content,
+    structuredPrompt: source.structuredPrompt,
+    evaluationCriteria: source.evaluationCriteria || [],
+    category: source.category,
+    tags: source.tags || [],
+    description: source.description || "",
+    isTemplate: source.isTemplate || false,
+    variables: source.variables || [],
+    provider: source.provider ?? null,
+    model: source.model || "",
+    temperature: source.temperature ?? null,
+    isSample: source.isSample || false,
+    visibility: source.visibility,
+    publishedAt: source.publishedAt ?? null,
+    createdAt: source.createdAt,
+    likeCount: source.likeCount || 0,
+    copyCount: source.copyCount || 0,
+    copiedFrom: source.copiedFrom ?? null,
+    copiedFromCreatorName: source.copiedFromCreatorName || "",
+    creator: source.owner?.name
+      ? {
+          _id: source.owner._id,
+          name: source.owner.name,
+          createdAt: source.owner.createdAt,
+        }
+      : null,
+  };
+};
+const findPublicPrompt = (id) =>
+  Prompt.findOne({
+    _id: id,
+    visibility: "public",
+    ...activePromptFilter,
+    ...publicOwnerFilter,
+  })
+    .select(publicPromptFields)
+    .populate({ path: "owner", select: "name createdAt" });
+const getInteractionStateMap = async (prompts, userId) => {
+  if (!userId || prompts.length === 0) return new Map();
+  const interactions = await PromptCommunityInteraction.find({
+    user: userId,
+    prompt: { $in: prompts.map((prompt) => prompt._id) },
+  }).select("prompt liked bookmarked rating");
+  return new Map(interactions.map((interaction) => [
+    String(interaction.prompt),
+    {
+      likedByMe: interaction.liked,
+      bookmarkedByMe: interaction.bookmarked,
+      myRating: interaction.rating,
+    },
+  ]));
+};
+const withInteractionState = (prompt, interactionState = {}) => ({
+  ...toPublicPrompt(prompt),
+  likedByMe: interactionState.likedByMe || false,
+  bookmarkedByMe: interactionState.bookmarkedByMe || false,
+  myRating: interactionState.myRating ?? null,
+});
+const explore = async ({
+  search = "",
+  category,
+  tag,
+  sort = "newest",
+  page = 1,
+  limit = 12,
+}, userId) => {
+  const query = {
+    visibility: "public",
+    ...activePromptFilter,
+    ...publicOwnerFilter,
+  };
   if (category) query.category = category;
   if (tag) query.tags = tag;
   if (search.trim()) query.$text = { $search: search.trim() };
-  return Prompt.find(query)
-    .select("-owner -isFavorite -isPinned -order -isDeleted -deletedAt")
-    .sort(search.trim() ? { score: { $meta: "textScore" } } : { createdAt: -1 })
-    .limit(60);
+  const sortOptions = {
+    newest: { publishedAt: -1, createdAt: -1 },
+    likes: { likeCount: -1, publishedAt: -1 },
+    copies: { copyCount: -1, publishedAt: -1 },
+  };
+  const total = await Prompt.countDocuments(query);
+  const pages = Math.max(1, Math.ceil(total / limit));
+  const currentPage = Math.min(page, pages);
+  const prompts = await Prompt.find(query)
+    .select(publicPromptFields)
+    .populate({ path: "owner", select: "name createdAt" })
+    .sort(sortOptions[sort] || sortOptions.newest)
+    .skip((currentPage - 1) * limit)
+    .limit(limit);
+  const interactionStates = await getInteractionStateMap(prompts, userId);
+  return {
+    prompts: prompts.map((prompt) =>
+      withInteractionState(prompt, interactionStates.get(String(prompt._id))),
+    ),
+    total,
+    page: currentPage,
+    limit,
+    pages,
+  };
+};
+
+const getPublicById = async (id, userId) => {
+  const prompt = await findPublicPrompt(id);
+  if (!prompt) throw new ApiError(404, "Prompt not found");
+  const states = await getInteractionStateMap([prompt], userId);
+  return withInteractionState(prompt, states.get(String(prompt._id)));
+};
+
+const getCreatorProfile = async (creatorId) => {
+  const creator = await User.findOne({ _id: creatorId, isActive: true }).select(
+    "name createdAt",
+  );
+  if (!creator) throw new ApiError(404, "Creator not found");
+  const [stats] = await Prompt.aggregate([
+    {
+      $match: {
+        owner: creator._id,
+        visibility: "public",
+        ...activePromptFilter,
+      },
+    },
+    {
+      $group: {
+        _id: null,
+        promptCount: { $sum: 1 },
+        likeCount: { $sum: "$likeCount" },
+        copyCount: { $sum: "$copyCount" },
+      },
+    },
+    { $project: { _id: 0, promptCount: 1, likeCount: 1, copyCount: 1 } },
+  ]);
+  return {
+    creator: { _id: creator._id, name: creator.name, createdAt: creator.createdAt },
+    stats: stats || { promptCount: 0, likeCount: 0, copyCount: 0 },
+  };
+};
+
+const getCreatorPrompts = async (creatorId, options = {}, userId) => {
+  const creatorExists = await User.exists({ _id: creatorId, isActive: true });
+  if (!creatorExists) throw new ApiError(404, "Creator not found");
+  const query = {
+    owner: creatorId,
+    visibility: "public",
+    ...activePromptFilter,
+  };
+  if (options.category) query.category = options.category;
+  if (options.tag) query.tags = options.tag;
+  if (options.search?.trim()) query.$text = { $search: options.search.trim() };
+  const limit = options.limit || 12;
+  const page = options.page || 1;
+  const total = await Prompt.countDocuments(query);
+  const pages = Math.max(1, Math.ceil(total / limit));
+  const currentPage = Math.min(page, pages);
+  const prompts = await Prompt.find(query)
+    .select(publicPromptFields)
+    .populate({ path: "owner", select: "name createdAt" })
+    .sort({ publishedAt: -1, createdAt: -1 })
+    .skip((currentPage - 1) * limit)
+    .limit(limit);
+  const interactionStates = await getInteractionStateMap(prompts, userId);
+  return {
+    prompts: prompts.map((prompt) =>
+      withInteractionState(prompt, interactionStates.get(String(prompt._id))),
+    ),
+    total,
+    page: currentPage,
+    limit,
+    pages,
+  };
 };
 
 const getById = async (id, ownerId) => {
@@ -210,8 +403,11 @@ const getById = async (id, ownerId) => {
 };
 
 const create = async (data, ownerId) => {
+  const visibility = data.visibility ?? "public";
   const prompt = await Prompt.create({
     ...data,
+    visibility,
+    publishedAt: visibility === "public" ? new Date() : null,
     owner: ownerId,
     isDeleted: false,
     deletedAt: null,
@@ -229,11 +425,20 @@ const update = async (id, data, ownerId) => {
   }).select("+versionNumber");
   if (!current) throw new ApiError(404, "Prompt not found");
 
-  const nextSnapshot = { ...snapshotOf(current), ...data };
+  const updateData = { ...data };
+  if (Object.prototype.hasOwnProperty.call(data, "visibility")) {
+    updateData.publishedAt =
+      data.visibility === "public"
+        ? current.visibility === "public"
+          ? current.publishedAt || current.createdAt
+          : new Date()
+        : null;
+  }
+  const nextSnapshot = { ...snapshotOf(current), ...updateData };
   ensureTemplateConfiguration(nextSnapshot);
   const hasVersionedChange = versionedFields.some(
     (field) =>
-      Object.prototype.hasOwnProperty.call(data, field) &&
+      Object.prototype.hasOwnProperty.call(updateData, field) &&
       JSON.stringify(snapshotOf(current)[field]) !== JSON.stringify(nextSnapshot[field]),
   );
   const changeSummary = getChangeSummary(snapshotOf(current), nextSnapshot);
@@ -241,7 +446,7 @@ const update = async (id, data, ownerId) => {
   if (!hasVersionedChange) {
     const prompt = await Prompt.findOneAndUpdate(
       { _id: id, owner: ownerId, ...activePromptFilter },
-      data,
+      updateData,
       { new: true, runValidators: true },
     );
     if (!prompt) throw new ApiError(404, "Prompt not found");
@@ -258,7 +463,7 @@ const update = async (id, data, ownerId) => {
       ...activePromptFilter,
       versionNumber: currentVersion,
     },
-    { $set: data, $inc: { versionNumber: 1 } },
+    { $set: updateData, $inc: { versionNumber: 1 } },
     { new: true, runValidators: true },
   ).select("+versionNumber");
   if (!prompt) {
@@ -644,6 +849,9 @@ module.exports = {
   getTrash,
   getSummary,
   explore,
+  getPublicById,
+  getCreatorProfile,
+  getCreatorPrompts,
   getById,
   create,
   update,

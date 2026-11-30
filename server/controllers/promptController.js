@@ -76,10 +76,6 @@ const getSummary = async (req, res) => {
   const data = await promptService.getSummary(req.user._id);
   res.status(200).json({ success: true, data });
 };
-const explorePrompts = async (req, res) => {
-  const data = await promptService.explore(req.query);
-  res.status(200).json({ success: true, count: data.length, data });
-};
 const getPrompt = async (req, res) => {
   assertValidId(req.params.id);
   const prompt = await promptService.getById(req.params.id, req.user._id);
@@ -250,7 +246,6 @@ module.exports = {
   getPrompts,
   getTrash,
   getSummary,
-  explorePrompts,
   getPrompt,
   getPromptVersions,
   getPromptVersion,
