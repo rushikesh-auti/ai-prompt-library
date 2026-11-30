@@ -7,6 +7,7 @@ const mongoose = require("mongoose");
 const promptRoutes = require("./routes/promptRoutes");
 const authRoutes = require("./routes/authRoutes");
 const exploreRoutes = require("./routes/exploreRoutes");
+const communityRoutes = require("./routes/communityRoutes");
 const collectionRoutes = require("./routes/collectionRoutes");
 const errorHandler = require("./middleware/errorHandler");
 const createApp = (config) => {
@@ -55,6 +56,7 @@ const createApp = (config) => {
   app.use("/api/auth", authRoutes);
   app.use("/api/prompts", promptRoutes);
   app.use("/api/explore", exploreRoutes);
+  app.use("/api", communityRoutes);
   app.use("/api/collections", collectionRoutes);
   app.use((req, res) =>
     res.status(404).json({ success: false, message: "Route not found" }),
