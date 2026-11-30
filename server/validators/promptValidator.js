@@ -98,7 +98,11 @@ const promptFields = {
   isPinned: z.boolean().default(false),
   order: z.number().finite("Order must be a finite number").default(0),
 };
-const createPromptSchema = z.object(promptFields).strict().superRefine(validateTemplateFields);
+const visibilitySchema = z.enum(["private", "public"]);
+const createPromptSchema = z
+  .object({ ...promptFields, visibility: visibilitySchema.default("public") })
+  .strict()
+  .superRefine(validateTemplateFields);
 // Defaults belong to creates/imports only; an omitted update field must not write a default.
 const updatePromptSchema = z
   .object({
@@ -117,6 +121,7 @@ const updatePromptSchema = z
     isFavorite: z.boolean().optional(),
     isPinned: z.boolean().optional(),
     order: z.number().finite("Order must be a finite number").optional(),
+    visibility: visibilitySchema.optional(),
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, {

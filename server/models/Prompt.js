@@ -25,7 +25,7 @@ const promptSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       select: false,
-      // Kept optional for a deliberate legacy-data migration. Ownerless records are never exposed.
+      // Kept optional for curated samples and legacy records without an owner.
       required: false,
       immutable: true,
     },
@@ -33,9 +33,17 @@ const promptSchema = new mongoose.Schema(
       type: String,
       enum: ["private", "public"],
       default: "private",
-      immutable: true,
     },
     isSample: { type: Boolean, default: false, immutable: true },
+    publishedAt: { type: Date, default: null },
+    likeCount: { type: Number, min: 0, default: 0 },
+    copyCount: { type: Number, min: 0, default: 0 },
+    copiedFrom: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Prompt",
+      default: null,
+    },
+    copiedFromCreatorName: { type: String, trim: true, maxlength: 80, default: "" },
     title: {
       type: String,
       required: [true, "Prompt title is required"],
@@ -192,6 +200,9 @@ promptSchema.index({ owner: 1, isDeleted: 1, createdAt: -1 });
 promptSchema.index({ owner: 1, isDeleted: 1, updatedAt: -1 });
 promptSchema.index({ owner: 1, isDeleted: 1, title: 1 });
 promptSchema.index({ visibility: 1, category: 1, createdAt: -1 });
+promptSchema.index({ visibility: 1, isDeleted: 1, publishedAt: -1 });
+promptSchema.index({ visibility: 1, isDeleted: 1, likeCount: -1, publishedAt: -1 });
+promptSchema.index({ visibility: 1, isDeleted: 1, copyCount: -1, publishedAt: -1 });
 promptSchema.index({ title: "text", description: "text", tags: "text" });
 
 const Prompt = mongoose.model("Prompt", promptSchema);
