@@ -9,11 +9,14 @@ const authRoutes = require("./routes/authRoutes");
 const exploreRoutes = require("./routes/exploreRoutes");
 const communityRoutes = require("./routes/communityRoutes");
 const collectionRoutes = require("./routes/collectionRoutes");
+const playgroundRoutes = require("./routes/playgroundRoutes");
 const errorHandler = require("./middleware/errorHandler");
 const createApp = (config) => {
   const app = express();
   app.locals.config = {
-    JWT_SECRET: config.JWT_SECRET || "test-only-secret-that-is-at-least-thirty-two-characters",
+    JWT_SECRET:
+      config.JWT_SECRET ||
+      "test-only-secret-that-is-at-least-thirty-two-characters",
     JWT_EXPIRES_IN: config.JWT_EXPIRES_IN || "7d",
     COOKIE_MAX_AGE_MS: config.COOKIE_MAX_AGE_MS || 604800000,
     COOKIE_SAME_SITE: config.COOKIE_SAME_SITE || "lax",
@@ -58,6 +61,7 @@ const createApp = (config) => {
   app.use("/api/explore", exploreRoutes);
   app.use("/api", communityRoutes);
   app.use("/api/collections", collectionRoutes);
+  app.use("/api/playground", playgroundRoutes);
   app.use((req, res) =>
     res.status(404).json({ success: false, message: "Route not found" }),
   );
