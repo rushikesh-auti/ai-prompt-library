@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { toast } from "react-hot-toast";
 import { FiArchive, FiHeart, FiLayers, FiStar } from "react-icons/fi";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import DashboardLayout from "../components/layout/DashboardLayout";
 import PromptForm from "../components/prompts/PromptForm";
@@ -46,19 +46,32 @@ import { useTheme } from "../hooks/useTheme";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { toPortablePromptData } from "../utils/promptStorage";
 
-import type { Category, CreatePromptData, Prompt, PromptQuery } from "../types/prompt";
+import { CATEGORIES, type Category, type CreatePromptData, type Prompt, type PromptQuery } from "../types/prompt";
 import type { CollectionInput, PromptCollection } from "../types/collection";
 
 export default function Dashboard() {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
+  const location = useLocation();
   const { isDark, toggleTheme } = useTheme();
 
   const { prompts, loading, error, total, pages, summary, summaryError } = useAppSelector((state) => state.prompts);
   const { user } = useAppSelector((state) => state.auth);
 
-  const [activeView, setActiveView] = useState("all");
-  const [formOpen, setFormOpen] = useState(false);
+  const locationState =
+    location.state && typeof location.state === "object"
+      ? location.state
+      : null;
+  const requestedView =
+    locationState &&
+    "dashboardView" in locationState &&
+    typeof locationState.dashboardView === "string"
+      ? locationState.dashboardView
+      : "all";
+  const [activeView, setActiveView] = useState(requestedView);
+  const [formOpen, setFormOpen] = useState(
+    Boolean(locationState && "openAddPrompt" in locationState && locationState.openAddPrompt === true),
+  );
   const [editingPrompt, setEditingPrompt] = useState<Prompt | null>(null);
   const [viewedPrompt, setViewedPrompt] = useState<Prompt | null>(null);
   const [templatePrompt, setTemplatePrompt] = useState<Prompt | null>(null);
@@ -77,8 +90,14 @@ export default function Dashboard() {
   //  FILTER STATE
 
   const [search, setSearch] = useState("");
-  const [category, setCategory] = useState<Category | "All">("All");
-  const [filter, setFilter] = useState<PromptFilter>("all");
+  const [category, setCategory] = useState<Category | "All">(
+    CATEGORIES.find((item) => item === requestedView) ?? "All",
+  );
+  const [filter, setFilter] = useState<PromptFilter>(
+    requestedView === "favorites" || requestedView === "pinned"
+      ? requestedView
+      : "all",
+  );
   const [sort, setSort] = useState<PromptSort>("manual");
 
   const query = useMemo<PromptQuery>(() => ({
@@ -160,6 +179,10 @@ export default function Dashboard() {
   //  SIDEBAR NAVIGATION
 
   const handleViewChange = (view: string) => {
+    if (view === "playground") {
+      navigate("/playground");
+      return;
+    }
     if (view === "explore") {
       navigate("/community");
       return;

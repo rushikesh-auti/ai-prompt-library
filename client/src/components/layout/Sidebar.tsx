@@ -10,6 +10,7 @@ import {
   FiSettings,
   FiTag,
   FiTrash2,
+  FiZap,
 } from "react-icons/fi";
 
 interface SidebarProps {
@@ -43,6 +44,11 @@ export default function Sidebar({
       id: "all",
       label: "My prompts",
       icon: FiHome,
+    },
+    {
+      id: "playground",
+      label: "AI Playground",
+      icon: FiZap,
     },
     {
       id: "explore",

@@ -13,6 +13,7 @@ import CommunityLayout from "./components/community/CommunityLayout";
 import CommunityPromptPage from "./pages/CommunityPromptPage";
 import CreatorProfilePage from "./pages/CreatorProfilePage";
 import SavedCommunityPromptsPage from "./pages/SavedCommunityPromptsPage";
+import PlaygroundPage from "./pages/PlaygroundPage";
 import { useEffect, type ReactNode } from "react";
 import { restoreSession, sessionExpired } from "./features/auth/authSlice";
 import { useAppDispatch, useAppSelector } from "./store/hooks";
@@ -36,7 +37,7 @@ function ProtectedDashboard() {
   );
 }
 
-function ProtectedCommunityPage({ children }: { children: ReactNode }) {
+function ProtectedRoute({ children }: { children: ReactNode }) {
   const { user, initialized } = useAppSelector((state) => state.auth);
   const location = useLocation();
   if (!initialized)
@@ -81,9 +82,17 @@ function App() {
           <Route
             path="/community/saved"
             element={
-              <ProtectedCommunityPage>
+              <ProtectedRoute>
                 <SavedCommunityPromptsPage />
-              </ProtectedCommunityPage>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/playground"
+            element={
+              <ProtectedRoute>
+                <PlaygroundPage />
+              </ProtectedRoute>
             }
           />
           <Route path="/login" element={<AuthPage mode="login" />} />
