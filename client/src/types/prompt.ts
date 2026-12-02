@@ -65,6 +65,25 @@ export interface PromptEvaluation {
   createdAt: string;
 }
 
+export type PlaygroundExecutionStatus = "succeeded" | "failed" | "unavailable";
+
+export interface PlaygroundExecution {
+  _id: string;
+  sourcePrompt: string;
+  sourceVersion: number | null;
+  promptTitle: string;
+  resolvedPrompt: string;
+  variableValues: Record<string, string>;
+  input: string;
+  provider: AIProvider | null;
+  model: string;
+  temperature: number | null;
+  response: string;
+  status: PlaygroundExecutionStatus;
+  message: string;
+  createdAt: string;
+}
+
 export interface Prompt {
   _id: string;
   title: string;
