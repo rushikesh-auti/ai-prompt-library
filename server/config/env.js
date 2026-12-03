@@ -16,6 +16,15 @@ const environmentSchema = z.object({
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900000),
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
+  GEMINI_API_KEY: z.string().trim().min(1).optional(),
+  GEMINI_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(30000),
+  GEMINI_MAX_REQUEST_CHARS: z.coerce.number().int().positive().default(20000),
+  GEMINI_MAX_OUTPUT_TOKENS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(32768)
+    .default(2048),
   JWT_SECRET: z
     .string()
     .min(32, "JWT_SECRET must be at least 32 characters")
