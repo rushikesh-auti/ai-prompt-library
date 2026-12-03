@@ -2,6 +2,7 @@ const Prompt = require("../models/Prompt");
 const PlaygroundExecution = require("../models/PlaygroundExecution");
 const ApiError = require("../errors/ApiError");
 const { getProviderAdapter } = require("./providerRegistry");
+const { DEFAULT_GEMINI_MODEL, GEMINI_MODELS } = require("./geminiProvider");
 const {
   getMissingRequiredVariables,
   resolvePromptVariables,
@@ -63,7 +64,14 @@ const createExecution = async (data, ownerId) => {
   }
 
   const provider = data.provider ?? prompt.provider ?? null;
-  const model = data.model ?? prompt.model ?? "";
+  const requestedModel = data.model ?? prompt.model ?? "";
+  const model =
+    provider === "google-gemini"
+      ? requestedModel || DEFAULT_GEMINI_MODEL
+      : requestedModel;
+  if (provider === "google-gemini" && !GEMINI_MODELS.includes(model)) {
+    throw new ApiError(400, "The selected Gemini model is not supported");
+  }
   const temperature = data.temperature ?? prompt.temperature ?? null;
   const adapter = provider ? getProviderAdapter(provider) : null;
   const result = adapter
@@ -77,8 +85,7 @@ const createExecution = async (data, ownerId) => {
     : {
         response: "",
         status: "unavailable",
-        message:
-          "No AI provider adapter is configured. No content was sent to an AI provider.",
+        message: "No AI provider adapter is configured.",
       };
 
   const execution = await PlaygroundExecution.create({
@@ -93,6 +100,7 @@ const createExecution = async (data, ownerId) => {
     model,
     temperature,
     response: result.response,
+    usage: result.usage,
     status: result.status,
     message: result.message || "",
   });

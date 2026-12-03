@@ -32,6 +32,11 @@ const playgroundExecutionSchema = new mongoose.Schema(
     model: { type: String, trim: true, maxlength: 100, default: "" },
     temperature: { type: Number, min: 0, max: 2, default: null },
     response: { type: String, maxlength: 100000, default: "" },
+    usage: {
+      inputTokens: { type: Number, min: 0 },
+      outputTokens: { type: Number, min: 0 },
+      totalTokens: { type: Number, min: 0 },
+    },
     status: {
       type: String,
       enum: ["succeeded", "failed", "unavailable"],
