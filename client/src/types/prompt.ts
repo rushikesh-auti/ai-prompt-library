@@ -67,6 +67,12 @@ export interface PromptEvaluation {
 
 export type PlaygroundExecutionStatus = "succeeded" | "failed" | "unavailable";
 
+export interface PlaygroundExecutionUsage {
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+}
+
 export interface PlaygroundExecution {
   _id: string;
   sourcePrompt: string;
@@ -79,6 +85,7 @@ export interface PlaygroundExecution {
   model: string;
   temperature: number | null;
   response: string;
+  usage?: PlaygroundExecutionUsage;
   status: PlaygroundExecutionStatus;
   message: string;
   createdAt: string;
@@ -116,7 +123,16 @@ export interface Prompt {
 
 export type ExplorePrompt = Pick<
   Prompt,
-  "_id" | "title" | "content" | "category" | "tags" | "description" | "createdAt" | "updatedAt" | "isSample" | "visibility"
+  | "_id"
+  | "title"
+  | "content"
+  | "category"
+  | "tags"
+  | "description"
+  | "createdAt"
+  | "updatedAt"
+  | "isSample"
+  | "visibility"
 >;
 
 export interface CreatePromptData {
@@ -191,7 +207,12 @@ export interface PromptSummary {
 export type BulkPromptAction =
   | {
       ids: string[];
-      action: "favorite" | "unfavorite" | "trash" | "restore" | "permanentDelete";
+      action:
+        | "favorite"
+        | "unfavorite"
+        | "trash"
+        | "restore"
+        | "permanentDelete";
     }
   | {
       ids: string[];
@@ -200,27 +221,27 @@ export type BulkPromptAction =
     };
 
 export type PromptVersionSnapshot = Pick<
-    Prompt,
-    | "title"
-    | "content"
-    | "structuredPrompt"
-    | "evaluationCriteria"
-    | "category"
-    | "tags"
-    | "description"
-    | "isTemplate"
-    | "variables"
-    | "provider"
-    | "model"
-    | "temperature"
+  Prompt,
+  | "title"
+  | "content"
+  | "structuredPrompt"
+  | "evaluationCriteria"
+  | "category"
+  | "tags"
+  | "description"
+  | "isTemplate"
+  | "variables"
+  | "provider"
+  | "model"
+  | "temperature"
 >;
 
 export interface PromptVersion {
-    _id: string;
-    prompt: string;
-    version: number;
-    snapshot: PromptVersionSnapshot;
-    author: string | { _id: string; name: string };
-    createdAt: string;
-    changeSummary: string;
+  _id: string;
+  prompt: string;
+  version: number;
+  snapshot: PromptVersionSnapshot;
+  author: string | { _id: string; name: string };
+  createdAt: string;
+  changeSummary: string;
 }
