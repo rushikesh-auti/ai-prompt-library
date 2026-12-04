@@ -447,7 +447,7 @@ const update = async (id, data, ownerId) => {
     const prompt = await Prompt.findOneAndUpdate(
       { _id: id, owner: ownerId, ...activePromptFilter },
       updateData,
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     if (!prompt) throw new ApiError(404, "Prompt not found");
     return prompt;
@@ -464,7 +464,7 @@ const update = async (id, data, ownerId) => {
       versionNumber: currentVersion,
     },
     { $set: updateData, $inc: { versionNumber: 1 } },
-    { new: true, runValidators: true },
+    { returnDocument: "after", runValidators: true },
   ).select("+versionNumber");
   if (!prompt) {
     const stillOwned = await Prompt.exists({ _id: id, owner: ownerId, ...activePromptFilter });
@@ -518,7 +518,7 @@ const restoreVersion = async (id, versionId, ownerId) => {
       versionNumber: currentVersion,
     },
     { $set: target.snapshot, $inc: { versionNumber: 1 } },
-    { new: true, runValidators: true },
+    { returnDocument: "after", runValidators: true },
   ).select("+versionNumber");
   if (!prompt) {
     const stillOwned = await Prompt.exists({ _id: id, owner: ownerId, ...activePromptFilter });
@@ -539,7 +539,7 @@ const remove = async (id, ownerId) => {
   const prompt = await Prompt.findOneAndUpdate(
     { _id: id, owner: ownerId, ...activePromptFilter },
     { $set: { isDeleted: true, deletedAt: new Date() } },
-    { new: true },
+    { returnDocument: "after" },
   );
   if (!prompt) throw new ApiError(404, "Prompt not found");
 };
@@ -548,7 +548,7 @@ const restore = async (id, ownerId) => {
   const prompt = await Prompt.findOneAndUpdate(
     { _id: id, owner: ownerId, isDeleted: true },
     { $set: { isDeleted: false, deletedAt: null, order: Date.now() } },
-    { new: true, runValidators: true },
+    { returnDocument: "after", runValidators: true },
   );
   if (!prompt) throw new ApiError(404, "Trashed prompt not found");
   return prompt;
@@ -639,7 +639,7 @@ const bulkAction = async ({ ids, action, folderId }, ownerId) => {
       const folder = await Collection.findOneAndUpdate(
         { _id: folderId, owner: ownerId, kind: "folder" },
         { $addToSet: { prompts: { $each: ids } } },
-        { new: true },
+        { returnDocument: "after" },
       );
       if (!folder) throw new ApiError(404, "Folder not found");
     }
@@ -737,7 +737,7 @@ const saveTestCase = async (id, testCaseId, data, ownerId) => {
     saved = await PromptTestCase.findOneAndUpdate(
       { _id: testCaseId, ...filter },
       { $set: { name: data.name, variableValues: data.variableValues } },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     if (!saved) throw new ApiError(404, "Prompt test case not found");
   } else {
@@ -797,7 +797,7 @@ const runTestCase = async (id, testCaseId, ownerId) => {
   const updated = await PromptTestCase.findOneAndUpdate(
     { _id: testCaseId, prompt: id, owner: ownerId },
     { $push: { runs: { $each: [run], $slice: -20 } } },
-    { new: true, runValidators: true },
+    { returnDocument: "after", runValidators: true },
   );
   if (!updated) throw new ApiError(404, "Prompt test case not found");
   return { testCase: serializeTestCase(updated), run };

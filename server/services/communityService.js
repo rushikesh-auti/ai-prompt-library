@@ -264,7 +264,7 @@ const updateComment = async (promptId, commentId, userId, content) => {
   const comment = await PromptComment.findOneAndUpdate(
     { _id: commentId, prompt: promptId, author: userId },
     { $set: { content } },
-    { new: true, runValidators: true },
+    { returnDocument: "after", runValidators: true },
   ).populate({ path: "author", select: "name" });
   if (!comment) throw new ApiError(404, "Comment not found");
   return comment;

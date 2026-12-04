@@ -42,7 +42,7 @@ const update = async (id, data, ownerId) => {
       const updatedFolder = await Collection.findOneAndUpdate(
         { _id: id, owner: ownerId },
         data,
-        { new: true, runValidators: true },
+        { returnDocument: "after", runValidators: true },
       );
       if (!updatedFolder) throw new ApiError(404, "Collection not found");
       if (affectedIds.length) {
@@ -58,7 +58,7 @@ const update = async (id, data, ownerId) => {
   const collection = await Collection.findOneAndUpdate(
     { _id: id, owner: ownerId },
     data,
-    { new: true, runValidators: true },
+    { returnDocument: "after", runValidators: true },
   );
   if (!collection) throw new ApiError(404, "Collection not found");
   return collection;
