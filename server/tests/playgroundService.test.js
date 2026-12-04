@@ -7,6 +7,7 @@ jest.mock("../services/providerRegistry", () => ({
 const Prompt = require("../models/Prompt");
 const PlaygroundExecution = require("../models/PlaygroundExecution");
 const { getProviderAdapter } = require("../services/providerRegistry");
+const { DEFAULT_GEMINI_MODEL } = require("../services/geminiProvider");
 const service = require("../services/playgroundService");
 
 const promptId = "507f1f77bcf86cd799439011";
@@ -74,7 +75,7 @@ describe("playground service", () => {
         input: "Mention the customer benefit.",
         status: "unavailable",
         response: "",
-        message: expect.stringContaining("No content was sent"),
+        message: "No AI provider adapter is configured.",
       }),
     );
     expect(PlaygroundExecution.create.mock.calls[0][0].owner).toBe(ownerId);
@@ -148,13 +149,14 @@ describe("playground service", () => {
       execute: jest.fn().mockResolvedValue({
         response: "Generated response",
         status: "succeeded",
+        usage: { inputTokens: 12, outputTokens: 8, totalTokens: 20 },
       }),
     };
     getProviderAdapter.mockReturnValue(adapter);
     const providerPrompt = {
       ...prompt,
-      provider: "openai",
-      model: "test-model",
+      provider: "google-gemini",
+      model: "gemini-3.8-flash",
     };
     mockPromptResult(providerPrompt);
 
@@ -163,6 +165,8 @@ describe("playground service", () => {
         promptId,
         variableValues: { topic: "Launch" },
         input: "Use a concise style.",
+        provider: "google-gemini",
+        model: "gemini-3.8-flash",
       },
       ownerId,
     );
@@ -170,8 +174,8 @@ describe("playground service", () => {
     expect(adapter.execute).toHaveBeenCalledWith({
       prompt: "Write a friendly introduction for Launch.",
       input: "Use a concise style.",
-      provider: "openai",
-      model: "test-model",
+      provider: "google-gemini",
+      model: "gemini-3.8-flash",
       temperature: null,
     });
     expect(PlaygroundExecution.create).toHaveBeenCalledWith(
@@ -179,6 +183,84 @@ describe("playground service", () => {
         owner: ownerId,
         status: "succeeded",
         response: "Generated response",
+        usage: { inputTokens: 12, outputTokens: 8, totalTokens: 20 },
+      }),
+    );
+  });
+
+  test("uses the default supported model when Gemini model metadata is absent", async () => {
+    const adapter = {
+      execute: jest.fn().mockResolvedValue({
+        response: "Generated response",
+        status: "succeeded",
+      }),
+    };
+    getProviderAdapter.mockReturnValue(adapter);
+    mockPromptResult({ ...prompt, provider: "google-gemini", model: "" });
+
+    await service.createExecution(
+      { promptId, variableValues: { topic: "Launch" }, input: "" },
+      ownerId,
+    );
+
+    expect(adapter.execute).toHaveBeenCalledWith(
+      expect.objectContaining({ model: DEFAULT_GEMINI_MODEL }),
+    );
+    expect(PlaygroundExecution.create).toHaveBeenCalledWith(
+      expect.objectContaining({ model: DEFAULT_GEMINI_MODEL }),
+    );
+  });
+
+  test("rejects unsupported Gemini models before calling the provider", async () => {
+    const adapter = { execute: jest.fn() };
+    getProviderAdapter.mockReturnValue(adapter);
+
+    await expect(
+      service.createExecution(
+        {
+          promptId,
+          variableValues: { topic: "Launch" },
+          input: "",
+          provider: "google-gemini",
+          model: "arbitrary-model",
+        },
+        ownerId,
+      ),
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      message: "The selected Gemini model is not supported",
+    });
+
+    expect(adapter.execute).not.toHaveBeenCalled();
+    expect(PlaygroundExecution.create).not.toHaveBeenCalled();
+  });
+
+  test("persists sanitized provider failures", async () => {
+    const adapter = {
+      execute: jest.fn().mockResolvedValue({
+        response: "",
+        status: "failed",
+        message: "Gemini rate limit reached. Please try again shortly.",
+      }),
+    };
+    getProviderAdapter.mockReturnValue(adapter);
+    mockPromptResult({
+      ...prompt,
+      provider: "google-gemini",
+      model: "gemini-3.8-flash",
+    });
+
+    await service.createExecution(
+      { promptId, variableValues: { topic: "Launch" }, input: "" },
+      ownerId,
+    );
+
+    expect(PlaygroundExecution.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        owner: ownerId,
+        status: "failed",
+        response: "",
+        message: "Gemini rate limit reached. Please try again shortly.",
       }),
     );
   });
