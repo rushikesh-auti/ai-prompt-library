@@ -84,7 +84,7 @@ describe("collection service", () => {
     expect(Collection.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: collection._id, owner: ownerId },
       { prompts: [otherPromptId] },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
   });
 
@@ -111,7 +111,7 @@ describe("collection service", () => {
     expect(Collection.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: folderId, owner: ownerId },
       { prompts: [firstPrompt] },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
   });
 });

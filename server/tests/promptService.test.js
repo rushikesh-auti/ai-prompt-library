@@ -186,7 +186,7 @@ describe("prompt service", () => {
       expect.objectContaining({
         $set: expect.objectContaining({ isDeleted: true, deletedAt: expect.any(Date) }),
       }),
-      { new: true },
+      { returnDocument: "after" },
     );
     expect(Collection.updateMany).not.toHaveBeenCalled();
   });
@@ -326,7 +326,7 @@ describe("prompt service", () => {
     expect(Collection.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: folderId, owner, kind: "folder" },
       { $addToSet: { prompts: { $each: [promptId] } } },
-      { new: true },
+      { returnDocument: "after" },
     );
     expect(Collection.updateMany).toHaveBeenCalledWith(
       { owner, kind: "folder", _id: { $ne: folderId } },
@@ -350,7 +350,7 @@ describe("prompt service", () => {
       expect.objectContaining({
         $set: expect.objectContaining({ isDeleted: false, deletedAt: null }),
       }),
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
   });
 
@@ -411,7 +411,7 @@ describe("prompt service", () => {
     expect(Prompt.findOneAndUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ versionNumber: 2 }),
       { $set: { title: "Updated title" }, $inc: { versionNumber: 1 } },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     expect(PromptVersion.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -444,7 +444,7 @@ describe("prompt service", () => {
     expect(Prompt.findOneAndUpdate).toHaveBeenCalledWith(
       expect.not.objectContaining({ versionNumber: expect.anything() }),
       { title: current.title },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     expect(PromptVersion.create).not.toHaveBeenCalled();
   });
@@ -472,7 +472,7 @@ describe("prompt service", () => {
     expect(Prompt.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: current._id, owner: "owner", isDeleted: { $ne: true } },
       { isFavorite: true },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     expect(PromptVersion.create).not.toHaveBeenCalled();
   });
@@ -551,7 +551,7 @@ describe("prompt service", () => {
     expect(Prompt.findOneAndUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ versionNumber: 3 }),
       { $set: target.snapshot, $inc: { versionNumber: 1 } },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     expect(PromptVersion.create).toHaveBeenCalledWith(
       expect.objectContaining({ version: 4, author: ownerId }),
@@ -704,7 +704,7 @@ describe("prompt service", () => {
           },
         },
       },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
     expect(result.run).toMatchObject({
       version: 4,
