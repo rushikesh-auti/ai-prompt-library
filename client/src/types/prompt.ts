@@ -91,6 +91,37 @@ export interface PlaygroundExecution {
   createdAt: string;
 }
 
+export type PlaygroundExecutionSummary = Pick<
+  PlaygroundExecution,
+  | "_id"
+  | "sourceVersion"
+  | "promptTitle"
+  | "provider"
+  | "model"
+  | "status"
+  | "message"
+  | "createdAt"
+>;
+
+export interface PlaygroundExecutionQuery {
+  search?: string;
+  provider?: AIProvider;
+  model?: string;
+  status?: PlaygroundExecutionStatus;
+  dateFrom?: string;
+  dateTo?: string;
+  page: number;
+  limit: number;
+}
+
+export interface PlaygroundExecutionPage {
+  executions: PlaygroundExecutionSummary[];
+  total: number;
+  page: number;
+  limit: number;
+  pages: number;
+}
+
 export interface Prompt {
   _id: string;
   title: string;

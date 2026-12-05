@@ -8,6 +8,7 @@ import {
   FiZap,
 } from "react-icons/fi";
 import DashboardLayout from "../components/layout/DashboardLayout";
+import ExecutionHistory from "../components/playground/ExecutionHistory";
 import { useTheme } from "../hooks/useTheme";
 import { createPlaygroundExecution } from "../services/playgroundApi";
 import { getPrompts } from "../services/promptApi";
@@ -84,6 +85,7 @@ export default function PlaygroundPage() {
   const [selectedModel, setSelectedModel] =
     useState<string>(DEFAULT_GEMINI_MODEL);
   const [execution, setExecution] = useState<PlaygroundExecution | null>(null);
+  const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
   const [executionError, setExecutionError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
 
@@ -183,6 +185,7 @@ export default function PlaygroundPage() {
         temperature: selectedPrompt.temperature,
       });
       setExecution(result);
+      setHistoryRefreshKey((current) => current + 1);
     } catch (error: unknown) {
       setExecutionError(
         getErrorMessage(error, "The execution could not be started."),
@@ -656,6 +659,10 @@ export default function PlaygroundPage() {
             </div>
           </section>
         </div>
+        <ExecutionHistory
+          refreshKey={historyRefreshKey}
+          onExecutionRetried={setExecution}
+        />
       </div>
     </DashboardLayout>
   );
