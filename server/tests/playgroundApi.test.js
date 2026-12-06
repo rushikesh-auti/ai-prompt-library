@@ -7,6 +7,10 @@ const createApp = require("../app");
 jest.mock("../models/User", () => ({ findById: jest.fn() }));
 jest.mock("../services/playgroundService", () => ({
   createExecution: jest.fn(),
+  deleteExecution: jest.fn(),
+  getExecution: jest.fn(),
+  listExecutions: jest.fn(),
+  retryExecution: jest.fn(),
 }));
 
 const userId = "507f1f77bcf86cd799439012";
@@ -37,6 +41,21 @@ describe("playground API", () => {
       _id: "507f1f77bcf86cd799439013",
       status: "unavailable",
     });
+    playgroundService.listExecutions.mockResolvedValue({
+      executions: [],
+      total: 0,
+      page: 1,
+      limit: 20,
+      pages: 1,
+    });
+    playgroundService.getExecution.mockResolvedValue({
+      _id: "507f1f77bcf86cd799439013",
+    });
+    playgroundService.retryExecution.mockResolvedValue({
+      _id: "507f1f77bcf86cd799439014",
+      status: "succeeded",
+    });
+    playgroundService.deleteExecution.mockResolvedValue(undefined);
   });
 
   test("requires authentication and CSRF protection", async () => {
@@ -119,5 +138,125 @@ describe("playground API", () => {
       })
       .expect(400);
     expect(playgroundService.createExecution).toHaveBeenCalledTimes(1);
+  });
+
+  test("lists validated history using the authenticated owner and server pagination", async () => {
+    playgroundService.listExecutions.mockResolvedValue({
+      executions: [],
+      total: 14,
+      page: 2,
+      limit: 10,
+      pages: 2,
+    });
+    await request(app)
+      .get("/api/playground/executions")
+      .query({
+        search: "  launch ",
+        provider: "google-gemini",
+        status: "failed",
+        dateFrom: "2026-01-02",
+        dateTo: "2026-01-03",
+        page: "2",
+        limit: "10",
+      })
+      .set("Cookie", `auth_token=${jwt.sign({ sub: userId }, secret)}`)
+      .expect(200, {
+        success: true,
+        count: 14,
+        data: [],
+        pagination: { total: 14, page: 2, limit: 10, pages: 2 },
+      });
+
+    expect(playgroundService.listExecutions).toHaveBeenCalledWith(userId, {
+      search: "launch",
+      provider: "google-gemini",
+      status: "failed",
+      dateFrom: "2026-01-02",
+      dateTo: "2026-01-03",
+      page: 2,
+      limit: 10,
+    });
+
+    await request(app)
+      .get("/api/playground/executions")
+      .query({ page: "0" })
+      .set("Cookie", `auth_token=${jwt.sign({ sub: userId }, secret)}`)
+      .expect(400);
+    expect(playgroundService.listExecutions).toHaveBeenCalledTimes(1);
+  });
+
+  test("requires authentication and scopes details to the session owner", async () => {
+    await request(app).get("/api/playground/executions").expect(401);
+
+    await request(app)
+      .get("/api/playground/executions/invalid")
+      .set("Cookie", `auth_token=${jwt.sign({ sub: userId }, secret)}`)
+      .expect(400);
+
+    await request(app)
+      .get("/api/playground/executions/507f1f77bcf86cd799439013")
+      .set("Cookie", `auth_token=${jwt.sign({ sub: userId }, secret)}`)
+      .expect(200);
+    expect(playgroundService.getExecution).toHaveBeenCalledWith(
+      "507f1f77bcf86cd799439013",
+      userId,
+    );
+  });
+
+  test("protects retry and delete with CSRF and always passes the session owner", async () => {
+    const executionId = "507f1f77bcf86cd799439013";
+    const token = jwt.sign({ sub: userId, csrf: csrfToken }, secret);
+
+    await request(app)
+      .post(`/api/playground/executions/${executionId}/retry`)
+      .set({
+        Cookie: `auth_token=${token}; csrf_token=${csrfToken}`,
+        Origin: "http://localhost:5173",
+      })
+      .expect(403);
+
+    await request(app)
+      .post(`/api/playground/executions/${executionId}/retry`)
+      .set({
+        Cookie: `auth_token=${token}; csrf_token=${csrfToken}`,
+        Origin: "http://localhost:5173",
+        "X-CSRF-Token": csrfToken,
+      })
+      .send({ owner: userId })
+      .expect(400);
+
+    await request(app)
+      .delete(`/api/playground/executions/${executionId}`)
+      .set({
+        Cookie: `auth_token=${token}; csrf_token=${csrfToken}`,
+        Origin: "http://localhost:5173",
+      })
+      .expect(403);
+
+    await request(app)
+      .post(`/api/playground/executions/${executionId}/retry`)
+      .set({
+        Cookie: `auth_token=${token}; csrf_token=${csrfToken}`,
+        Origin: "http://localhost:5173",
+        "X-CSRF-Token": csrfToken,
+      })
+      .expect(201);
+    expect(playgroundService.retryExecution).toHaveBeenCalledWith(
+      executionId,
+      userId,
+    );
+
+    await request(app)
+      .delete(`/api/playground/executions/${executionId}`)
+      .set({
+        Cookie: `auth_token=${token}; csrf_token=${csrfToken}`,
+        Origin: "http://localhost:5173",
+        "X-CSRF-Token": csrfToken,
+      })
+      .expect(200);
+    expect(playgroundService.deleteExecution).toHaveBeenCalledWith(
+      executionId,
+      userId,
+    );
   });
 });
