@@ -1,5 +1,21 @@
 const { z } = require("zod");
 
+const isValidOllamaBaseUrl = (value) => {
+  try {
+    const url = new URL(value);
+    return (
+      ["http:", "https:"].includes(url.protocol) &&
+      !url.username &&
+      !url.password &&
+      !url.search &&
+      !url.hash &&
+      (url.pathname === "/" || url.pathname === "")
+    );
+  } catch {
+    return false;
+  }
+};
+
 const environmentSchema = z.object({
   NODE_ENV: z
     .enum(["development", "test", "production"])
@@ -25,6 +41,22 @@ const environmentSchema = z.object({
     .min(1)
     .max(32768)
     .default(2048),
+  OLLAMA_BASE_URL: z
+    .string()
+    .url()
+    .refine(isValidOllamaBaseUrl, "OLLAMA_BASE_URL must be an HTTP(S) origin"),
+  OLLAMA_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(30000),
+  OLLAMA_MAX_REQUEST_CHARS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(20000),
+  OLLAMA_MAX_OUTPUT_TOKENS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(32768)
+    .default(2048),
   JWT_SECRET: z
     .string()
     .min(32, "JWT_SECRET must be at least 32 characters")
@@ -36,7 +68,10 @@ const environmentSchema = z.object({
 });
 
 const loadEnvironment = (source = process.env) => {
-  const result = environmentSchema.safeParse(source);
+  const result = environmentSchema.safeParse({
+    ...source,
+    OLLAMA_BASE_URL: source.OLLAMA_BASE_URL || "http://localhost:11434",
+  });
   if (!result.success)
     throw new Error(
       `Invalid environment configuration: ${result.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; ")}`,
