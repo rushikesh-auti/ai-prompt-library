@@ -12,4 +12,10 @@ const registerProviderAdapter = (provider, adapter) => {
 
 const getProviderAdapter = (provider) => adapters.get(provider);
 
-module.exports = { registerProviderAdapter, getProviderAdapter };
+const getRegisteredProviderIds = () => [...adapters.keys()];
+
+module.exports = {
+  registerProviderAdapter,
+  getProviderAdapter,
+  getRegisteredProviderIds,
+};
