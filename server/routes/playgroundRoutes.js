@@ -10,12 +10,14 @@ const {
   createExecution,
   deleteExecution,
   getExecution,
+  listModels,
   listExecutions,
   retryExecution,
 } = require("../controllers/playgroundController");
 
 const router = express.Router();
 router.use(authenticate);
+router.get("/models", listModels);
 router.get("/executions", listExecutions);
 router.post(
   "/executions",

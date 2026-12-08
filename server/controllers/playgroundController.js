@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const playgroundService = require("../services/playgroundService");
+const modelCatalog = require("../services/modelCatalog");
 const ApiError = require("../errors/ApiError");
 const { executionQuerySchema } = require("../validators/playgroundValidator");
 const { formatZodIssues } = require("../validators/promptValidator");
@@ -18,6 +19,11 @@ const createExecution = async (req, res) => {
     req.user._id,
   );
   return res.status(201).json({ success: true, data });
+};
+
+const listModels = async (_req, res) => {
+  const data = await modelCatalog.getModelCatalog();
+  return res.status(200).json({ success: true, data });
 };
 
 const listExecutions = async (req, res) => {
@@ -76,6 +82,7 @@ module.exports = {
   createExecution,
   deleteExecution,
   getExecution,
+  listModels,
   listExecutions,
   retryExecution,
 };
