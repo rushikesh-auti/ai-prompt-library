@@ -1,17 +1,34 @@
 jest.mock("../services/geminiProvider", () => ({
   createGeminiProvider: jest.fn(() => ({ execute: jest.fn() })),
 }));
+jest.mock("../services/ollamaProvider", () => ({
+  createOllamaProvider: jest.fn(() => ({
+    execute: jest.fn(),
+    listModels: jest.fn(),
+  })),
+}));
 
 const { createGeminiProvider } = require("../services/geminiProvider");
+const { createOllamaProvider } = require("../services/ollamaProvider");
 const { getProviderAdapter } = require("../services/providerRegistry");
 const { configureProviders } = require("../services/configureProviders");
 
 describe("provider configuration", () => {
-  test("leaves Gemini unavailable when no server key is configured", () => {
+  test("leaves Gemini unavailable and configures local Ollama defaults", () => {
     configureProviders({});
 
     expect(getProviderAdapter("google-gemini")).toBeUndefined();
     expect(createGeminiProvider).not.toHaveBeenCalled();
+    expect(createOllamaProvider).toHaveBeenCalledWith({
+      baseUrl: "http://localhost:11434",
+      requestTimeoutMs: 30000,
+      maxRequestChars: 20000,
+      maxOutputTokens: 2048,
+    });
+    expect(getProviderAdapter("ollama")).toEqual({
+      execute: expect.any(Function),
+      listModels: expect.any(Function),
+    });
   });
 
   test("registers Gemini with server-side limits when a key is configured", () => {
