@@ -2,6 +2,7 @@ const request = require("supertest");
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 const playgroundService = require("../services/playgroundService");
+const modelCatalog = require("../services/modelCatalog");
 const createApp = require("../app");
 
 jest.mock("../models/User", () => ({ findById: jest.fn() }));
@@ -11,6 +12,9 @@ jest.mock("../services/playgroundService", () => ({
   getExecution: jest.fn(),
   listExecutions: jest.fn(),
   retryExecution: jest.fn(),
+}));
+jest.mock("../services/modelCatalog", () => ({
+  getModelCatalog: jest.fn(),
 }));
 
 const userId = "507f1f77bcf86cd799439012";
@@ -56,6 +60,40 @@ describe("playground API", () => {
       status: "succeeded",
     });
     playgroundService.deleteExecution.mockResolvedValue(undefined);
+    modelCatalog.getModelCatalog.mockResolvedValue({
+      providers: [
+        {
+          id: "ollama",
+          name: "Ollama",
+          available: true,
+          models: [{ id: "llama3.2", name: "llama3.2", available: true }],
+        },
+      ],
+    });
+  });
+
+  test("returns the authenticated provider model catalog", async () => {
+    await request(app)
+      .get("/api/playground/models")
+      .set("Cookie", `auth_token=${jwt.sign({ sub: userId }, secret)}`)
+      .expect(200, {
+        success: true,
+        data: {
+          providers: [
+            {
+              id: "ollama",
+              name: "Ollama",
+              available: true,
+              models: [
+                { id: "llama3.2", name: "llama3.2", available: true },
+              ],
+            },
+          ],
+        },
+      });
+
+    expect(modelCatalog.getModelCatalog).toHaveBeenCalledTimes(1);
+    await request(app).get("/api/playground/models").expect(401);
   });
 
   test("requires authentication and CSRF protection", async () => {
