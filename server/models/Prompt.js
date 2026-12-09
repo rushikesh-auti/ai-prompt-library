@@ -132,7 +132,7 @@ const promptSchema = new mongoose.Schema(
 
     provider: {
       type: String,
-      enum: ["openai", "google-gemini", "anthropic", null],
+      enum: ["openai", "google-gemini", "anthropic", "ollama", null],
       default: null,
     },
 

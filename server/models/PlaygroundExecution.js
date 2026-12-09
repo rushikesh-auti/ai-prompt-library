@@ -1,7 +1,34 @@
 const mongoose = require("mongoose");
 
+const comparisonResultSchema = new mongoose.Schema(
+  {
+    provider: {
+      type: String,
+      enum: ["google-gemini", "ollama"],
+      required: true,
+    },
+    model: { type: String, trim: true, required: true, maxlength: 100 },
+    status: { type: String, enum: ["completed", "failed"], required: true },
+    response: { type: String, maxlength: 100000, default: "" },
+    message: { type: String, trim: true, maxlength: 500, default: "" },
+    durationMs: { type: Number, min: 0, required: true },
+    usage: {
+      inputTokens: { type: Number, min: 0 },
+      outputTokens: { type: Number, min: 0 },
+      totalTokens: { type: Number, min: 0 },
+    },
+    completedAt: { type: Date, required: true },
+  },
+  { _id: false },
+);
+
 const playgroundExecutionSchema = new mongoose.Schema(
   {
+    recordType: {
+      type: String,
+      enum: ["execution", "comparison"],
+      default: "execution",
+    },
     owner: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -26,7 +53,7 @@ const playgroundExecutionSchema = new mongoose.Schema(
     input: { type: String, maxlength: 10000, default: "" },
     provider: {
       type: String,
-      enum: ["openai", "google-gemini", "anthropic", null],
+      enum: ["openai", "google-gemini", "anthropic", "ollama", null],
       default: null,
     },
     model: { type: String, trim: true, maxlength: 100, default: "" },
@@ -39,12 +66,20 @@ const playgroundExecutionSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["succeeded", "failed", "unavailable"],
+      enum: ["succeeded", "failed", "unavailable", "completed", "partial"],
       required: true,
     },
     message: { type: String, trim: true, maxlength: 500, default: "" },
+    results: {
+      type: [comparisonResultSchema],
+      default: undefined,
+      validate: [
+        (results) => !results || results.length <= 4,
+        "A comparison cannot exceed four results",
+      ],
+    },
   },
-  { timestamps: { createdAt: true, updatedAt: false } },
+  { timestamps: true },
 );
 
 playgroundExecutionSchema.index({ owner: 1, createdAt: -1 });
