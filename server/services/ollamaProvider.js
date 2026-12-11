@@ -87,9 +87,12 @@ const createOllamaProvider = ({
 }) => {
   const normalizedBaseUrl = baseUrl.replace(/\/+$/, "");
 
-  const requestJson = async (path, body) => {
+  const requestJson = async (path, body, signal) => {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), requestTimeoutMs);
+    const abortRequest = () => controller.abort();
+    if (signal?.aborted) controller.abort();
+    else signal?.addEventListener("abort", abortRequest, { once: true });
     try {
       const response = await fetchImpl(`${normalizedBaseUrl}${path}`, {
         method: body ? "POST" : "GET",
@@ -121,11 +124,12 @@ const createOllamaProvider = ({
       throw createProviderError("unavailable");
     } finally {
       clearTimeout(timeout);
+      signal?.removeEventListener("abort", abortRequest);
     }
   };
 
-  const listModels = async () => {
-    const data = await requestJson("/api/tags");
+  const listModels = async (signal) => {
+    const data = await requestJson("/api/tags", undefined, signal);
     if (!data || !Array.isArray(data.models)) {
       throw createProviderError("malformed");
     }
@@ -134,7 +138,7 @@ const createOllamaProvider = ({
 
   return {
     listModels,
-    async execute({ prompt, input = "", model, temperature }) {
+    async execute({ prompt, input = "", model, temperature, signal }) {
       if (typeof model !== "string" || !model.trim()) {
         return {
           response: "",
@@ -155,19 +159,23 @@ const createOllamaProvider = ({
       }
 
       try {
-        const models = await listModels();
+        const models = await listModels(signal);
         if (!models.some(({ id }) => id === model)) {
           throw createProviderError("model-not-found");
         }
 
         const options = { num_predict: maxOutputTokens };
         if (temperature != null) options.temperature = temperature;
-        const result = await requestJson("/api/generate", {
-          model,
-          prompt: requestInput,
-          stream: false,
-          options,
-        });
+        const result = await requestJson(
+          "/api/generate",
+          {
+            model,
+            prompt: requestInput,
+            stream: false,
+            options,
+          },
+          signal,
+        );
         if (
           !result ||
           typeof result.response !== "string" ||

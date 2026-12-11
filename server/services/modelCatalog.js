@@ -41,7 +41,7 @@ const getGeminiProviderCatalog = (adapter) => {
   };
 };
 
-const getOllamaProviderCatalog = async (adapter) => {
+const getOllamaProviderCatalog = async (adapter, signal) => {
   if (!adapter || typeof adapter.listModels !== "function") {
     return getUnavailableProvider(
       "ollama",
@@ -51,7 +51,7 @@ const getOllamaProviderCatalog = async (adapter) => {
   }
 
   try {
-    const models = await adapter.listModels();
+    const models = await adapter.listModels(signal);
     return {
       id: "ollama",
       name: "Ollama",
@@ -73,20 +73,62 @@ const getOllamaProviderCatalog = async (adapter) => {
   }
 };
 
-const getModelCatalog = async () => {
+const getModelCatalog = async (providerIds, { signal } = {}) => {
   const registeredProviders = new Set(getRegisteredProviderIds());
   const getRegisteredAdapter = (provider) =>
     registeredProviders.has(provider) ? getProviderAdapter(provider) : null;
 
-  return {
-    providers: [
+  const shouldInclude = (provider) =>
+    !providerIds || providerIds.includes(provider);
+  const providers = [];
+  if (shouldInclude("google-gemini")) {
+    providers.push(
       getGeminiProviderCatalog(getRegisteredAdapter("google-gemini")),
-      await getOllamaProviderCatalog(getRegisteredAdapter("ollama")),
-    ],
-  };
+    );
+  }
+  if (shouldInclude("ollama")) {
+    providers.push(
+      await getOllamaProviderCatalog(getRegisteredAdapter("ollama"), signal),
+    );
+  }
+  return { providers };
+};
+
+const validateModelSelections = async (selections) => {
+  const registeredProviders = new Set(getRegisteredProviderIds());
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 4000);
+
+  try {
+    const catalog = await getModelCatalog(
+      [...new Set(selections.map(({ provider }) => provider))],
+      { signal: controller.signal },
+    );
+    if (controller.signal.aborted) return false;
+
+    return selections.every(({ provider: providerId, model: modelId }) => {
+      if (
+        !registeredProviders.has(providerId) ||
+        !getProviderAdapter(providerId)
+      ) {
+        return false;
+      }
+
+      const provider = catalog.providers.find(({ id }) => id === providerId);
+      return Boolean(
+        provider?.available &&
+          provider.models.some(
+            ({ id, available }) => id === modelId && available,
+          ),
+      );
+    });
+  } finally {
+    clearTimeout(timeout);
+  }
 };
 
 module.exports = {
   GEMINI_MODEL_NAMES,
   getModelCatalog,
+  validateModelSelections,
 };
