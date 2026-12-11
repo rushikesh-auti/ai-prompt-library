@@ -21,6 +21,17 @@ const createExecution = async (req, res) => {
   return res.status(201).json({ success: true, data });
 };
 
+const createComparison = async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.validatedBody.promptId)) {
+    throw new ApiError(400, "Invalid prompt ID");
+  }
+  const data = await playgroundService.createComparison(
+    req.validatedBody,
+    req.user._id,
+  );
+  return res.status(201).json({ success: true, data });
+};
+
 const listModels = async (_req, res) => {
   const data = await modelCatalog.getModelCatalog();
   return res.status(200).json({ success: true, data });
@@ -79,6 +90,7 @@ const deleteExecution = async (req, res) => {
 };
 
 module.exports = {
+  createComparison,
   createExecution,
   deleteExecution,
   getExecution,
