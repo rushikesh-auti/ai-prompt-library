@@ -9,10 +9,14 @@ jest.mock("../models/PlaygroundExecution", () => ({
 jest.mock("../services/providerRegistry", () => ({
   getProviderAdapter: jest.fn(),
 }));
+jest.mock("../services/modelCatalog", () => ({
+  validateModelSelections: jest.fn(),
+}));
 
 const Prompt = require("../models/Prompt");
 const PlaygroundExecution = require("../models/PlaygroundExecution");
 const { getProviderAdapter } = require("../services/providerRegistry");
+const { validateModelSelections } = require("../services/modelCatalog");
 const { DEFAULT_GEMINI_MODEL } = require("../services/geminiProvider");
 const service = require("../services/playgroundService");
 
@@ -46,6 +50,7 @@ describe("playground service", () => {
     PlaygroundExecution.countDocuments.mockResolvedValue(0);
     PlaygroundExecution.findOneAndDelete.mockResolvedValue({});
     getProviderAdapter.mockReturnValue(null);
+    validateModelSelections.mockResolvedValue(true);
   });
 
   test("stores a private execution and reports unavailable providers honestly", async () => {
@@ -273,6 +278,212 @@ describe("playground service", () => {
     );
   });
 
+  test("executes comparison models in parallel with one resolved prompt and preserves partial results", async () => {
+    const adapter = {
+      execute: jest.fn(({ model }) =>
+        model === "llama3.2:latest"
+          ? Promise.reject(new Error("sensitive provider detail"))
+          : Promise.resolve({
+              response: "Generated response",
+              status: "succeeded",
+              usage: { inputTokens: 4, outputTokens: 3, totalTokens: 7 },
+            }),
+      ),
+    };
+    getProviderAdapter.mockReturnValue(adapter);
+
+    const comparison = await service.createComparison(
+      {
+        promptId,
+        variableValues: { topic: "Launch" },
+        input: "Use a concise style.",
+        models: [
+          { provider: "google-gemini", model: "gemini-3.8-flash" },
+          { provider: "ollama", model: "llama3.2:latest" },
+        ],
+      },
+      ownerId,
+    );
+
+    expect(validateModelSelections).toHaveBeenCalledWith([
+      { provider: "google-gemini", model: "gemini-3.8-flash" },
+      { provider: "ollama", model: "llama3.2:latest" },
+    ]);
+    expect(adapter.execute).toHaveBeenCalledTimes(2);
+    expect(
+      adapter.execute.mock.calls.map(([args]) => [args.prompt, args.input]),
+    ).toEqual([
+      [
+        "Write a friendly introduction for Launch.",
+        "Use a concise style.",
+      ],
+      [
+        "Write a friendly introduction for Launch.",
+        "Use a concise style.",
+      ],
+    ]);
+    expect(PlaygroundExecution.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        recordType: "comparison",
+        owner: ownerId,
+        provider: null,
+        model: "",
+        response: "",
+        status: "partial",
+        results: [
+          expect.objectContaining({
+            provider: "google-gemini",
+            model: "gemini-3.8-flash",
+            status: "completed",
+            response: "Generated response",
+            durationMs: expect.any(Number),
+            usage: { inputTokens: 4, outputTokens: 3, totalTokens: 7 },
+            completedAt: expect.any(Date),
+          }),
+          expect.objectContaining({
+            provider: "ollama",
+            model: "llama3.2:latest",
+            status: "failed",
+            response: "",
+            message:
+              "Ollama could not complete this request. Please try again later.",
+          }),
+        ],
+      }),
+    );
+    expect(comparison).not.toHaveProperty("owner");
+  });
+
+  test("rejects comparisons with inaccessible prompts or unavailable model selections", async () => {
+    mockPromptResult(null);
+    await expect(
+      service.createComparison(
+        {
+          promptId,
+          variableValues: {},
+          input: "",
+          models: [
+            { provider: "google-gemini", model: "gemini-3.8-flash" },
+            { provider: "ollama", model: "llama3.2" },
+          ],
+        },
+        ownerId,
+      ),
+    ).rejects.toMatchObject({ statusCode: 404, message: "Prompt not found" });
+    expect(PlaygroundExecution.create).not.toHaveBeenCalled();
+
+    mockPromptResult(prompt);
+    validateModelSelections.mockResolvedValue(false);
+    await expect(
+      service.createComparison(
+        {
+          promptId,
+          variableValues: { topic: "Launch" },
+          input: "",
+          models: [
+            { provider: "google-gemini", model: "gemini-3.8-flash" },
+            { provider: "ollama", model: "llama3.2" },
+          ],
+        },
+        ownerId,
+      ),
+    ).rejects.toMatchObject({ statusCode: 400 });
+    expect(PlaygroundExecution.create).not.toHaveBeenCalled();
+  });
+
+  test("limits comparison concurrency and rejects oversized output without losing other results", async () => {
+    let active = 0;
+    let maximumActive = 0;
+    const adapter = {
+      execute: jest.fn(
+        ({ model }) =>
+          new Promise((resolve) => {
+            active += 1;
+            maximumActive = Math.max(maximumActive, active);
+            setTimeout(() => {
+              active -= 1;
+              resolve({
+                response:
+                  model === "gemini-3.8-flash"
+                    ? "x".repeat(100001)
+                    : "Generated response",
+                status: "succeeded",
+              });
+            }, 5);
+          }),
+      ),
+    };
+    getProviderAdapter.mockReturnValue(adapter);
+
+    await service.createComparison(
+      {
+        promptId,
+        variableValues: { topic: "Launch" },
+        input: "",
+        models: [
+          { provider: "google-gemini", model: "gemini-3.8-flash" },
+          { provider: "google-gemini", model: "gemini-3.5-flash-lite" },
+          { provider: "ollama", model: "llama3.2" },
+          { provider: "ollama", model: "mistral" },
+        ],
+      },
+      ownerId,
+    );
+
+    expect(maximumActive).toBe(2);
+    expect(PlaygroundExecution.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "partial",
+        results: expect.arrayContaining([
+          expect.objectContaining({
+            model: "gemini-3.8-flash",
+            status: "failed",
+            response: "",
+            message: "The model response exceeded the 100,000 character limit.",
+          }),
+          expect.objectContaining({
+            model: "gemini-3.5-flash-lite",
+            status: "completed",
+            response: "Generated response",
+          }),
+        ]),
+      }),
+    );
+  });
+
+  test("marks a comparison failed when all selected models fail", async () => {
+    getProviderAdapter.mockReturnValue({
+      execute: jest.fn().mockResolvedValue({
+        response: "",
+        status: "unavailable",
+        message: "The selected Ollama model is not installed.",
+      }),
+    });
+
+    await service.createComparison(
+      {
+        promptId,
+        variableValues: { topic: "Launch" },
+        input: "",
+        models: [
+          { provider: "ollama", model: "llama3.2" },
+          { provider: "ollama", model: "mistral" },
+        ],
+      },
+      ownerId,
+    );
+
+    expect(PlaygroundExecution.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "failed",
+        results: [
+          expect.objectContaining({ status: "failed" }),
+          expect.objectContaining({ status: "failed" }),
+        ],
+      }),
+    );
+  });
+
   test("lists owner-scoped executions with escaped search and inclusive date bounds", async () => {
     const records = [
       {
@@ -284,6 +495,22 @@ describe("playground service", () => {
         status: "failed",
         message: "Failed",
         createdAt: new Date("2026-03-10T12:00:00.000Z"),
+      },
+      {
+        _id: "comparison-1",
+        recordType: "comparison",
+        sourceVersion: 3,
+        promptTitle: "Saved prompt",
+        status: "partial",
+        results: [
+          {
+            provider: "ollama",
+            model: "llama3.2",
+            status: "completed",
+            durationMs: 125,
+            response: "Do not include this response in the list.",
+          },
+        ],
       },
     ];
     const query = {
@@ -297,7 +524,8 @@ describe("playground service", () => {
 
     const result = await service.listExecutions(ownerId, {
       search: "launch.*",
-      provider: "google-gemini",
+      provider: "ollama",
+      model: "llama3.2",
       status: "failed",
       dateFrom: "2026-03-01",
       dateTo: "2026-03-31",
@@ -307,23 +535,70 @@ describe("playground service", () => {
 
     const filter = PlaygroundExecution.countDocuments.mock.calls[0][0];
     expect(filter.owner).toBe(ownerId);
-    expect(filter.provider).toBe("google-gemini");
-    expect(filter.status).toBe("failed");
+    expect(filter.$and).toEqual(
+      expect.arrayContaining([
+        {
+          $or: [
+            { provider: "ollama", model: "llama3.2" },
+            {
+              results: {
+                $elemMatch: { provider: "ollama", model: "llama3.2" },
+              },
+            },
+          ],
+        },
+        {
+          $or: [{ status: "failed" }, { "results.status": "failed" }],
+        },
+      ]),
+    );
     expect(filter.createdAt.$gte.toISOString()).toBe(
       "2026-03-01T00:00:00.000Z",
     );
     expect(filter.createdAt.$lt.toISOString()).toBe(
       "2026-04-01T00:00:00.000Z",
     );
-    expect(filter.$or[0].promptTitle.source).toBe("launch\\.\\*");
+    expect(
+      filter.$and.find((clause) =>
+        clause.$or.some((condition) => condition.promptTitle),
+      ).$or[0].promptTitle.source,
+    ).toBe("launch\\.\\*");
     expect(query.select).toHaveBeenCalledWith(
-      "sourceVersion promptTitle provider model status message createdAt",
+      "recordType sourceVersion promptTitle provider model status message results.provider results.model results.status results.durationMs createdAt",
     );
     expect(query.sort).toHaveBeenCalledWith({ createdAt: -1, _id: -1 });
     expect(query.skip).toHaveBeenCalledWith(10);
     expect(query.limit).toHaveBeenCalledWith(10);
+    expect(result.executions[1]).toEqual({
+      _id: "comparison-1",
+      recordType: "comparison",
+      sourceVersion: 3,
+      promptTitle: "Saved prompt",
+      provider: undefined,
+      model: undefined,
+      status: "partial",
+      message: undefined,
+      results: [
+        {
+          provider: "ollama",
+          model: "llama3.2",
+          status: "completed",
+          durationMs: 125,
+        },
+      ],
+      createdAt: undefined,
+    });
     expect(result).toMatchObject({
-      executions: records,
+      executions: expect.arrayContaining([
+        expect.objectContaining({
+          _id: "execution-1",
+          recordType: "execution",
+        }),
+        expect.objectContaining({
+          _id: "comparison-1",
+          recordType: "comparison",
+        }),
+      ]),
       total: 25,
       page: 2,
       limit: 10,
@@ -355,6 +630,41 @@ describe("playground service", () => {
       owner: otherOwnerId,
     });
     expect(PlaygroundExecution.create).not.toHaveBeenCalled();
+  });
+
+  test("returns full comparison results only for the owning user", async () => {
+    const results = [
+      {
+        provider: "google-gemini",
+        model: "gemini-3.8-flash",
+        status: "completed",
+        response: "Gemini response",
+      },
+      {
+        provider: "ollama",
+        model: "llama3.2",
+        status: "failed",
+        response: "",
+      },
+    ];
+    PlaygroundExecution.findOne.mockResolvedValue({
+      _id: promptId,
+      owner: ownerId,
+      recordType: "comparison",
+      variableValues: new Map([["topic", "Launch"]]),
+      results,
+    });
+
+    const detail = await service.getExecution(promptId, ownerId);
+
+    expect(PlaygroundExecution.findOne).toHaveBeenCalledWith({
+      _id: promptId,
+      owner: ownerId,
+    });
+    expect(detail.recordType).toBe("comparison");
+    expect(detail.results).toEqual(results);
+    expect(detail.variableValues).toEqual({ topic: "Launch" });
+    expect(detail).not.toHaveProperty("owner");
   });
 
   test("retries the saved prompt snapshot and creates a new owner-scoped record", async () => {
@@ -412,5 +722,54 @@ describe("playground service", () => {
     );
     expect(execution).not.toHaveProperty("owner");
     expect(Prompt.findOne).not.toHaveBeenCalled();
+  });
+
+  test("retries comparisons only after rechecking prompt access and model availability", async () => {
+    const previous = {
+      recordType: "comparison",
+      sourcePrompt: promptId,
+      sourceVersion: 3,
+      promptTitle: prompt.title,
+      resolvedPrompt: "Saved prompt",
+      variableValues: { topic: "Launch" },
+      input: "Saved input",
+      temperature: null,
+      results: [
+        { provider: "google-gemini", model: "gemini-3.8-flash" },
+        { provider: "ollama", model: "llama3.2" },
+      ],
+    };
+    PlaygroundExecution.findOne.mockResolvedValue(previous);
+    const adapter = {
+      execute: jest.fn().mockResolvedValue({
+        response: "Retried",
+        status: "succeeded",
+      }),
+    };
+    getProviderAdapter.mockReturnValue(adapter);
+    mockPromptResult(prompt);
+
+    const retried = await service.retryExecution(promptId, ownerId);
+
+    expect(Prompt.findOne).toHaveBeenCalledWith(
+      expect.objectContaining({
+        _id: promptId,
+        isDeleted: { $ne: true },
+      }),
+    );
+    expect(validateModelSelections).toHaveBeenCalledWith([
+      { provider: "google-gemini", model: "gemini-3.8-flash" },
+      { provider: "ollama", model: "llama3.2" },
+    ]);
+    expect(PlaygroundExecution.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        recordType: "comparison",
+        sourcePrompt: promptId,
+        results: expect.arrayContaining([
+          expect.objectContaining({ status: "completed", response: "Retried" }),
+        ]),
+      }),
+    );
+    expect(retried).not.toHaveProperty("owner");
   });
 });

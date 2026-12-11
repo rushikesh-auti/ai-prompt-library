@@ -127,6 +127,34 @@ describe("Ollama provider adapter", () => {
     );
   });
 
+    test("aborts in-flight requests when the comparison deadline signal fires", async () => {
+      const fetchImpl = jest.fn(
+        (_url, { signal }) =>
+          new Promise((_resolve, reject) => {
+            signal.addEventListener(
+              "abort",
+              () => reject({ name: "AbortError" }),
+              { once: true },
+            );
+          }),
+      );
+      const adapter = createOllamaProvider({ fetchImpl });
+      const controller = new AbortController();
+      const execution = adapter.execute({
+        prompt: "Hi",
+        model: "llama3.2",
+        signal: controller.signal,
+      });
+
+      controller.abort();
+
+      await expect(execution).resolves.toMatchObject({
+        status: "unavailable",
+        message: "The Ollama request timed out. Please try again.",
+      });
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    });
+
   test("handles malformed model listings and generation payloads", async () => {
     const malformedListing = createOllamaProvider({
       fetchImpl: jest.fn().mockResolvedValue(jsonResponse({ models: {} })),

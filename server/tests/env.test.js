@@ -35,4 +35,19 @@ describe("server environment configuration", () => {
       ).toThrow(/OLLAMA_BASE_URL/);
     }
   });
+
+  test("caps provider request timeouts below the comparison deadline", () => {
+    expect(() =>
+      loadEnvironment({
+        ...validEnvironment,
+        GEMINI_REQUEST_TIMEOUT_MS: "60001",
+      }),
+    ).toThrow(/GEMINI_REQUEST_TIMEOUT_MS/);
+    expect(() =>
+      loadEnvironment({
+        ...validEnvironment,
+        OLLAMA_REQUEST_TIMEOUT_MS: "60001",
+      }),
+    ).toThrow(/OLLAMA_REQUEST_TIMEOUT_MS/);
+  });
 });

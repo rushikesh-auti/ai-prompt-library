@@ -8,7 +8,10 @@ const {
   getRegisteredProviderIds,
 } = require("../services/providerRegistry");
 const { GEMINI_MODELS } = require("../services/geminiProvider");
-const { getModelCatalog } = require("../services/modelCatalog");
+const {
+  getModelCatalog,
+  validateModelSelections,
+} = require("../services/modelCatalog");
 
 describe("model catalog", () => {
   beforeEach(() => {
@@ -96,5 +99,48 @@ describe("model catalog", () => {
         models: [],
       },
     ]);
+  });
+
+  test("validates selected providers and current model availability server-side", async () => {
+    getProviderAdapter.mockImplementation((provider) => {
+      if (provider === "google-gemini") return { execute: jest.fn() };
+      if (provider === "ollama") {
+        return {
+          execute: jest.fn(),
+          listModels: jest.fn().mockResolvedValue([
+            { id: "llama3.2:latest", name: "llama3.2:latest" },
+          ]),
+        };
+      }
+      return undefined;
+    });
+
+    await expect(
+      validateModelSelections([
+        { provider: "google-gemini", model: GEMINI_MODELS[0] },
+        { provider: "ollama", model: "llama3.2:latest" },
+      ]),
+    ).resolves.toBe(true);
+    await expect(
+      validateModelSelections([
+        { provider: "ollama", model: "not-installed" },
+        { provider: "google-gemini", model: GEMINI_MODELS[0] },
+      ]),
+    ).resolves.toBe(false);
+    expect(getProviderAdapter).toHaveBeenCalledWith("ollama");
+  });
+
+  test("does not discover unrelated providers when validating Gemini selections", async () => {
+    getProviderAdapter.mockImplementation((provider) =>
+      provider === "google-gemini" ? { execute: jest.fn() } : undefined,
+    );
+
+    await expect(
+      validateModelSelections([
+        { provider: "google-gemini", model: GEMINI_MODELS[0] },
+      ]),
+    ).resolves.toBe(true);
+    expect(getProviderAdapter).toHaveBeenCalledWith("google-gemini");
+    expect(getProviderAdapter).not.toHaveBeenCalledWith("ollama");
   });
 });

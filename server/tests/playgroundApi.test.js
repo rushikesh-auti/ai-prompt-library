@@ -7,6 +7,7 @@ const createApp = require("../app");
 
 jest.mock("../models/User", () => ({ findById: jest.fn() }));
 jest.mock("../services/playgroundService", () => ({
+  createComparison: jest.fn(),
   createExecution: jest.fn(),
   deleteExecution: jest.fn(),
   getExecution: jest.fn(),
@@ -36,6 +37,16 @@ const authenticatedRequest = () => {
       "X-CSRF-Token": csrfToken,
     });
 };
+const authenticatedComparisonRequest = () => {
+  const token = jwt.sign({ sub: userId, csrf: csrfToken }, secret);
+  return request(app)
+    .post("/api/playground/comparisons")
+    .set({
+      Cookie: `auth_token=${token}; csrf_token=${csrfToken}`,
+      Origin: "http://localhost:5173",
+      "X-CSRF-Token": csrfToken,
+    });
+};
 
 describe("playground API", () => {
   beforeEach(() => {
@@ -44,6 +55,12 @@ describe("playground API", () => {
     playgroundService.createExecution.mockResolvedValue({
       _id: "507f1f77bcf86cd799439013",
       status: "unavailable",
+    });
+    playgroundService.createComparison.mockResolvedValue({
+      _id: "507f1f77bcf86cd799439015",
+      recordType: "comparison",
+      status: "partial",
+      results: [],
     });
     playgroundService.listExecutions.mockResolvedValue({
       executions: [],
@@ -176,6 +193,47 @@ describe("playground API", () => {
       })
       .expect(400);
     expect(playgroundService.createExecution).toHaveBeenCalledTimes(1);
+  });
+
+  test("creates comparisons with authenticated ownership and strict request validation", async () => {
+    const body = {
+      promptId: "507f1f77bcf86cd799439011",
+      variableValues: { topic: "Launch" },
+      input: "Keep it concise",
+      models: [
+        { provider: "google-gemini", model: "gemini-3.8-flash" },
+        { provider: "ollama", model: "llama3.2:latest" },
+      ],
+    };
+
+    await authenticatedComparisonRequest().send(body).expect(201, {
+      success: true,
+      data: {
+        _id: "507f1f77bcf86cd799439015",
+        recordType: "comparison",
+        status: "partial",
+        results: [],
+      },
+    });
+    expect(playgroundService.createComparison).toHaveBeenCalledWith(
+      body,
+      userId,
+    );
+
+    await authenticatedComparisonRequest()
+      .send({ ...body, owner: userId })
+      .expect(400);
+    await authenticatedComparisonRequest()
+      .send({
+        ...body,
+        models: [{ provider: "google-gemini", model: "gemini-3.8-flash" }],
+      })
+      .expect(400);
+    expect(playgroundService.createComparison).toHaveBeenCalledTimes(1);
+    await request(app)
+      .post("/api/playground/comparisons")
+      .send(body)
+      .expect(401);
   });
 
   test("lists validated history using the authenticated owner and server pagination", async () => {
