@@ -13,6 +13,7 @@ import {
   getPlaygroundExecutions,
   retryPlaygroundExecution,
 } from "../../services/playgroundApi";
+import ComparisonResults from "./ComparisonResults";
 import type {
   AIProvider,
   PlaygroundExecution,
@@ -60,6 +61,7 @@ const providerLabel = (provider: AIProvider | null) => {
   if (provider === "google-gemini") return "Google Gemini";
   if (provider === "openai") return "OpenAI";
   if (provider === "anthropic") return "Anthropic";
+  if (provider === "ollama") return "Ollama";
   return "No provider";
 };
 
@@ -67,6 +69,8 @@ const statusLabel: Record<PlaygroundExecutionStatus, string> = {
   succeeded: "Succeeded",
   failed: "Failed",
   unavailable: "Unavailable",
+  completed: "Completed",
+  partial: "Partial success",
 };
 
 const executionQuery = (
@@ -272,7 +276,8 @@ export default function ExecutionHistory({
                 "provider",
                 value === "google-gemini" ||
                   value === "openai" ||
-                  value === "anthropic"
+                  value === "anthropic" ||
+                  value === "ollama"
                   ? value
                   : "",
               );
@@ -284,6 +289,7 @@ export default function ExecutionHistory({
             <option value="google-gemini">Google Gemini</option>
             <option value="openai">OpenAI</option>
             <option value="anthropic">Anthropic</option>
+            <option value="ollama">Ollama</option>
           </select>
         </label>
         <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
@@ -306,7 +312,9 @@ export default function ExecutionHistory({
                 "status",
                 value === "succeeded" ||
                   value === "failed" ||
-                  value === "unavailable"
+                  value === "unavailable" ||
+                  value === "completed" ||
+                  value === "partial"
                   ? value
                   : "",
               );
@@ -318,6 +326,8 @@ export default function ExecutionHistory({
             <option value="succeeded">Succeeded</option>
             <option value="failed">Failed</option>
             <option value="unavailable">Unavailable</option>
+            <option value="completed">Completed</option>
+            <option value="partial">Partial success</option>
           </select>
         </label>
         <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
@@ -368,11 +378,31 @@ export default function ExecutionHistory({
                   <h3 className="truncate text-sm font-semibold text-slate-900 dark:text-white">
                     {execution.promptTitle}
                   </h3>
-                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                    {providerLabel(execution.provider)} ·{" "}
-                    {execution.model || "Model not specified"} ·{" "}
-                    {statusLabel[execution.status]}
-                  </p>
+                  {execution.recordType === "comparison" ? (
+                    <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                      <p>
+                        Comparison · {statusLabel[execution.status]} ·{" "}
+                        {execution.results?.length ?? 0} model
+                        {(execution.results?.length ?? 0) === 1 ? "" : "s"}
+                      </p>
+                      {execution.results && execution.results.length > 0 && (
+                        <p className="mt-1 break-words">
+                          {execution.results
+                            .map(
+                              (result) =>
+                                `${providerLabel(result.provider)} ${result.model} · ${result.durationMs} ms`,
+                            )
+                            .join(" | ")}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                      {providerLabel(execution.provider ?? null)} ·{" "}
+                      {execution.model || "Model not specified"} ·{" "}
+                      {statusLabel[execution.status]}
+                    </p>
+                  )}
                   <p className="mt-1 text-xs text-slate-400">
                     {new Date(execution.createdAt).toLocaleString()}
                     {execution.sourceVersion
@@ -450,11 +480,26 @@ export default function ExecutionHistory({
                     <p role="alert" className="text-xs text-red-700">
                       {detailError}
                     </p>
+                  ) : detail?.recordType === "comparison" ? (
+                    <div className="space-y-3 text-xs">
+                      <DetailField
+                        label="Resolved prompt"
+                        value={detail.resolvedPrompt}
+                      />
+                      <DetailField
+                        label="Input"
+                        value={detail.input || "(empty)"}
+                      />
+                      <p className="text-slate-500 dark:text-slate-400">
+                        Variable values: {JSON.stringify(detail.variableValues)}
+                      </p>
+                      <ComparisonResults comparison={detail} />
+                    </div>
                   ) : detail ? (
                     <div className="space-y-3 text-xs">
                       <p className="text-slate-500 dark:text-slate-400">
                         {statusLabel[detail.status]} ·{" "}
-                        {providerLabel(detail.provider)} ·{" "}
+                        {providerLabel(detail.provider ?? null)} ·{" "}
                         {detail.model || "Model not specified"} · temperature{" "}
                         {detail.temperature ?? "not specified"}
                       </p>
