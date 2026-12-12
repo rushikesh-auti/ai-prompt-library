@@ -13,7 +13,12 @@ export const CATEGORIES = [
 
 export type Category = (typeof CATEGORIES)[number];
 
-export type AIProvider = "openai" | "google-gemini" | "anthropic";
+export type AIProvider =
+  | "openai"
+  | "google-gemini"
+  | "anthropic"
+  | "ollama";
+export type ComparisonProvider = "google-gemini" | "ollama";
 
 export interface PromptVariable {
   name: string;
@@ -65,7 +70,12 @@ export interface PromptEvaluation {
   createdAt: string;
 }
 
-export type PlaygroundExecutionStatus = "succeeded" | "failed" | "unavailable";
+export type PlaygroundExecutionStatus =
+  | "succeeded"
+  | "failed"
+  | "unavailable"
+  | "completed"
+  | "partial";
 
 export interface PlaygroundExecutionUsage {
   inputTokens?: number;
@@ -73,7 +83,7 @@ export interface PlaygroundExecutionUsage {
   totalTokens?: number;
 }
 
-export interface PlaygroundExecution {
+interface PlaygroundExecutionBase {
   _id: string;
   sourcePrompt: string;
   sourceVersion: number | null;
@@ -81,27 +91,66 @@ export interface PlaygroundExecution {
   resolvedPrompt: string;
   variableValues: Record<string, string>;
   input: string;
-  provider: AIProvider | null;
-  model: string;
   temperature: number | null;
-  response: string;
-  usage?: PlaygroundExecutionUsage;
-  status: PlaygroundExecutionStatus;
   message: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
-export type PlaygroundExecutionSummary = Pick<
-  PlaygroundExecution,
-  | "_id"
-  | "sourceVersion"
-  | "promptTitle"
-  | "provider"
-  | "model"
-  | "status"
-  | "message"
-  | "createdAt"
->;
+export interface PlaygroundComparisonResult {
+  provider: ComparisonProvider;
+  model: string;
+  status: "completed" | "failed";
+  response: string;
+  message: string;
+  durationMs: number;
+  usage?: PlaygroundExecutionUsage;
+  completedAt: string;
+}
+
+export interface PlaygroundSingleExecution
+  extends PlaygroundExecutionBase {
+  recordType: "execution";
+  provider: AIProvider | null;
+  model: string;
+  response: string;
+  usage?: PlaygroundExecutionUsage;
+  status: "succeeded" | "failed" | "unavailable";
+}
+
+export interface PlaygroundComparison
+  extends PlaygroundExecutionBase {
+  recordType: "comparison";
+  provider: null;
+  model: "";
+  response: "";
+  status: "completed" | "partial" | "failed";
+  results: PlaygroundComparisonResult[];
+}
+
+export type PlaygroundExecution =
+  | PlaygroundSingleExecution
+  | PlaygroundComparison;
+
+export interface PlaygroundComparisonSummaryResult {
+  provider: ComparisonProvider;
+  model: string;
+  status: "completed" | "failed";
+  durationMs: number;
+}
+
+export interface PlaygroundExecutionSummary {
+  _id: string;
+  recordType?: "execution" | "comparison";
+  sourceVersion: number | null;
+  promptTitle: string;
+  provider?: AIProvider | null;
+  model?: string;
+  status: PlaygroundExecutionStatus;
+  message?: string;
+  results?: PlaygroundComparisonSummaryResult[];
+  createdAt: string;
+}
 
 export interface PlaygroundExecutionQuery {
   search?: string;
