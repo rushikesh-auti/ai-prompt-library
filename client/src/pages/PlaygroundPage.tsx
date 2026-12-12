@@ -9,8 +9,14 @@ import {
 } from "react-icons/fi";
 import DashboardLayout from "../components/layout/DashboardLayout";
 import ExecutionHistory from "../components/playground/ExecutionHistory";
+import ModelCatalogSelector from "../components/playground/ModelCatalogSelector";
+import ComparisonResults from "../components/playground/ComparisonResults";
 import { useTheme } from "../hooks/useTheme";
-import { createPlaygroundExecution } from "../services/playgroundApi";
+import {
+  createPlaygroundComparison,
+  createPlaygroundExecution,
+  type ComparisonModelSelection,
+} from "../services/playgroundApi";
 import { getPrompts } from "../services/promptApi";
 import { getCommunityPrompts } from "../services/communityApi";
 import { useAppSelector } from "../store/hooks";
@@ -23,6 +29,7 @@ import {
 
 type PromptSource = "personal" | "community";
 type SelectablePrompt = Prompt | CommunityPrompt;
+type ExecutionMode = "single" | "comparison";
 
 const GEMINI_MODELS = [
   "gemini-3.5-flash-lite",
@@ -33,6 +40,7 @@ const DEFAULT_GEMINI_MODEL = GEMINI_MODELS[0];
 const EXECUTION_PROVIDERS = [
   { value: "", label: "Select a provider" },
   { value: "google-gemini", label: "Google Gemini" },
+  { value: "ollama", label: "Ollama" },
   { value: "openai", label: "OpenAI (unavailable)" },
   { value: "anthropic", label: "Anthropic (unavailable)" },
 ] as const;
@@ -54,11 +62,15 @@ const providerName = (provider: AIProvider | null) => {
   if (provider === "google-gemini") return "Google Gemini";
   if (provider === "openai") return "OpenAI";
   if (provider === "anthropic") return "Anthropic";
+  if (provider === "ollama") return "Ollama";
   return "Not specified";
 };
 
 const isAIProvider = (value: string): value is AIProvider =>
-  value === "google-gemini" || value === "openai" || value === "anthropic";
+  value === "google-gemini" ||
+  value === "openai" ||
+  value === "anthropic" ||
+  value === "ollama";
 
 export default function PlaygroundPage() {
   const navigate = useNavigate();
@@ -84,6 +96,16 @@ export default function PlaygroundPage() {
   const [input, setInput] = useState("");
   const [selectedModel, setSelectedModel] =
     useState<string>(DEFAULT_GEMINI_MODEL);
+  const [executionMode, setExecutionMode] =
+    useState<ExecutionMode>("single");
+  const [comparisonSelections, setComparisonSelections] = useState<
+    ComparisonModelSelection[]
+  >([]);
+  const [comparison, setComparison] = useState<Extract<
+    PlaygroundExecution,
+    { recordType: "comparison" }
+  > | null>(null);
+  const [comparisonRunning, setComparisonRunning] = useState(false);
   const [execution, setExecution] = useState<PlaygroundExecution | null>(null);
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
   const [executionError, setExecutionError] = useState<string | null>(null);
@@ -164,6 +186,8 @@ export default function PlaygroundPage() {
       ),
     );
     setExecution(null);
+    setComparison(null);
+    setComparisonSelections([]);
     setExecutionError(null);
   };
 
@@ -192,6 +216,46 @@ export default function PlaygroundPage() {
       );
     } finally {
       setRunning(false);
+    }
+  };
+
+  const runComparison = async () => {
+    if (
+      !selectedPrompt ||
+      missingVariables.length ||
+      comparisonRunning ||
+      comparisonSelections.length < 2 ||
+      comparisonSelections.length > 4
+    ) {
+      return;
+    }
+    setComparisonRunning(true);
+    setComparison(null);
+    setExecutionError(null);
+    try {
+      const result = await createPlaygroundComparison({
+        promptId: selectedPrompt._id,
+        variableValues,
+        input,
+        temperature: selectedPrompt.temperature,
+        models: comparisonSelections,
+      });
+      setComparison(result);
+      setHistoryRefreshKey((current) => current + 1);
+    } catch (error: unknown) {
+      setExecutionError(
+        getErrorMessage(error, "The comparison could not be started."),
+      );
+    } finally {
+      setComparisonRunning(false);
+    }
+  };
+
+  const handleExecutionRetried = (retried: PlaygroundExecution) => {
+    setExecution(retried);
+    if (retried.recordType === "comparison") {
+      setExecutionMode("comparison");
+      setComparison(retried);
     }
   };
 
@@ -377,55 +441,59 @@ export default function PlaygroundPage() {
                       Model metadata: {selectedPrompt.model || "Not specified"}
                     </p>
                   </div>
-                  <label className="mt-4 block text-sm font-medium text-slate-700 dark:text-slate-300">
-                    Execution provider
-                    <select
-                      value={executionProvider ?? ""}
-                      onChange={(event) => {
-                        const provider = isAIProvider(event.target.value)
-                          ? event.target.value
-                          : null;
-                        setExecutionProvider(provider);
-                        setSelectedModel(
-                          provider === "google-gemini" &&
-                            selectedPrompt.provider === "google-gemini" &&
-                            GEMINI_MODELS.some(
-                              (model) => model === selectedPrompt.model,
-                            )
-                            ? selectedPrompt.model
-                            : DEFAULT_GEMINI_MODEL,
-                        );
-                      }}
-                      className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100 dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:focus:ring-violet-950"
-                    >
-                      {EXECUTION_PROVIDERS.map(({ value, label }) => (
-                        <option key={value || "none"} value={value}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                    <span className="mt-1 block text-xs font-normal text-slate-500 dark:text-slate-400">
-                      Gemini uses the server-side API key. Other providers are
-                      not integrated yet.
-                    </span>
-                  </label>
-                  {executionProvider === "google-gemini" && (
-                    <label className="mt-4 block text-sm font-medium text-slate-700 dark:text-slate-300">
-                      Gemini model
-                      <select
-                        value={selectedModel}
-                        onChange={(event) =>
-                          setSelectedModel(event.target.value)
-                        }
-                        className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100 dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:focus:ring-violet-950"
-                      >
-                        {GEMINI_MODELS.map((model) => (
-                          <option key={model} value={model}>
-                            {model}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                  {executionMode === "single" && (
+                    <>
+                      <label className="mt-4 block text-sm font-medium text-slate-700 dark:text-slate-300">
+                        Execution provider
+                        <select
+                          value={executionProvider ?? ""}
+                          onChange={(event) => {
+                            const provider = isAIProvider(event.target.value)
+                              ? event.target.value
+                              : null;
+                            setExecutionProvider(provider);
+                            setSelectedModel(
+                              provider === "google-gemini" &&
+                                selectedPrompt.provider === "google-gemini" &&
+                                GEMINI_MODELS.some(
+                                  (model) => model === selectedPrompt.model,
+                                )
+                                ? selectedPrompt.model
+                                : DEFAULT_GEMINI_MODEL,
+                            );
+                          }}
+                          className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100 dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:focus:ring-violet-950"
+                        >
+                          {EXECUTION_PROVIDERS.map(({ value, label }) => (
+                            <option key={value || "none"} value={value}>
+                              {label}
+                            </option>
+                          ))}
+                        </select>
+                        <span className="mt-1 block text-xs font-normal text-slate-500 dark:text-slate-400">
+                          Gemini uses the server-side API key. Ollama is available
+                          only when configured on the server.
+                        </span>
+                      </label>
+                      {executionProvider === "google-gemini" && (
+                        <label className="mt-4 block text-sm font-medium text-slate-700 dark:text-slate-300">
+                          Gemini model
+                          <select
+                            value={selectedModel}
+                            onChange={(event) =>
+                              setSelectedModel(event.target.value)
+                            }
+                            className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100 dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:focus:ring-violet-950"
+                          >
+                            {GEMINI_MODELS.map((model) => (
+                              <option key={model} value={model}>
+                                {model}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                    </>
                   )}
 
                   {variables.length > 0 && (
@@ -528,6 +596,45 @@ export default function PlaygroundPage() {
                 </span>
               </div>
 
+              <div className="mt-5 grid grid-cols-2 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+                {(
+                  [
+                    ["single", "Single run"],
+                    ["comparison", "Compare models"],
+                  ] as const
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={executionMode === mode}
+                    onClick={() => {
+                      setExecutionMode(mode);
+                      setExecutionError(null);
+                    }}
+                    className={`rounded-lg px-3 py-2 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 ${
+                      executionMode === mode
+                        ? "bg-white text-violet-700 shadow-sm dark:bg-slate-700 dark:text-violet-200"
+                        : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {executionMode === "comparison" && (
+                <div className="mt-5">
+                  <ModelCatalogSelector
+                    value={comparisonSelections}
+                    onChange={(selections) => {
+                      setComparisonSelections(selections);
+                      setComparison(null);
+                      setExecutionError(null);
+                    }}
+                  />
+                </div>
+              )}
+
               <label
                 htmlFor="playground-input"
                 className="mt-5 block text-sm font-semibold text-slate-800 dark:text-slate-200"
@@ -561,7 +668,30 @@ export default function PlaygroundPage() {
                   aria-live="polite"
                   className="min-h-36 whitespace-pre-wrap break-words rounded-lg bg-white p-3 text-sm leading-6 text-slate-600 dark:bg-slate-900 dark:text-slate-300"
                 >
-                  {running ? (
+                  {executionMode === "comparison" &&
+                  comparisonRunning ? (
+                    <span
+                      role="status"
+                      className="inline-flex items-center gap-2 text-slate-500"
+                    >
+                      <FiLoader className="animate-spin" /> Running model
+                      comparison...
+                    </span>
+                  ) : executionMode === "comparison" && comparison ? (
+                    <ComparisonResults comparison={comparison} />
+                  ) : executionMode === "comparison" && executionError ? (
+                    <span
+                      role="alert"
+                      className="inline-flex items-start gap-2 text-red-700 dark:text-red-300"
+                    >
+                      <FiAlertCircle className="mt-0.5 shrink-0" />
+                      {executionError}
+                    </span>
+                  ) : executionMode === "comparison" ? (
+                    <span className="text-slate-400">
+                      Select 2–4 models to run a comparison.
+                    </span>
+                  ) : running ? (
                     <span className="inline-flex items-center gap-2 text-slate-500">
                       <FiLoader className="animate-spin" /> Preparing
                       execution...
@@ -635,19 +765,35 @@ export default function PlaygroundPage() {
 
               <button
                 type="button"
-                onClick={() => void runPrompt()}
+                onClick={() =>
+                  executionMode === "single"
+                    ? void runPrompt()
+                    : void runComparison()
+                }
                 disabled={
-                  !selectedPrompt || missingVariables.length > 0 || running
+                  !selectedPrompt ||
+                  missingVariables.length > 0 ||
+                  running ||
+                  comparisonRunning ||
+                  (executionMode === "comparison" &&
+                    (comparisonSelections.length < 2 ||
+                      comparisonSelections.length > 4))
                 }
                 className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-violet-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {running ? (
+                {running || comparisonRunning ? (
                   <>
-                    <FiLoader className="animate-spin" /> Generating...
+                    <FiLoader className="animate-spin" />{" "}
+                    {executionMode === "comparison"
+                      ? "Comparing models..."
+                      : "Generating..."}
                   </>
                 ) : (
                   <>
-                    <FiZap size={16} /> Run prompt
+                    <FiZap size={16} />{" "}
+                    {executionMode === "comparison"
+                      ? "Compare models"
+                      : "Run prompt"}
                   </>
                 )}
               </button>
@@ -661,7 +807,7 @@ export default function PlaygroundPage() {
         </div>
         <ExecutionHistory
           refreshKey={historyRefreshKey}
-          onExecutionRetried={setExecution}
+          onExecutionRetried={handleExecutionRetried}
         />
       </div>
     </DashboardLayout>
