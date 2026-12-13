@@ -29,6 +29,7 @@ vi.mock("../../services/playgroundApi", () => ({
 
 const summary = {
   _id: "execution-1",
+  recordType: "execution" as const,
   sourceVersion: 2,
   promptTitle: "Saved prompt",
   provider: "google-gemini" as const,
@@ -40,6 +41,7 @@ const summary = {
 
 const execution: PlaygroundExecution = {
   ...summary,
+  recordType: "execution",
   sourcePrompt: "prompt-1",
   resolvedPrompt: "Write about the saved topic.",
   variableValues: { topic: "Saved topic" },
@@ -191,5 +193,99 @@ describe("ExecutionHistory", () => {
       await Promise.resolve();
     });
     expect(deletePlaygroundExecution).toHaveBeenCalledWith("execution-1");
+  });
+
+  it("renders comparison summaries, details, retry, and deletion", async () => {
+    const comparisonSummary = {
+      _id: "comparison-1",
+      recordType: "comparison" as const,
+      sourceVersion: 2,
+      promptTitle: "Comparison prompt",
+      status: "partial" as const,
+      results: [
+        {
+          provider: "google-gemini" as const,
+          model: "gemini-3.8-flash",
+          status: "completed" as const,
+          durationMs: 125,
+        },
+        {
+          provider: "ollama" as const,
+          model: "llama3.2",
+          status: "failed" as const,
+          durationMs: 80,
+        },
+      ],
+      createdAt: "2026-03-01T10:00:00.000Z",
+    };
+    vi.mocked(getPlaygroundExecutions).mockResolvedValue({
+      executions: [comparisonSummary],
+      total: 1,
+      page: 1,
+      limit: 20,
+      pages: 1,
+    });
+    vi.mocked(getPlaygroundExecution).mockResolvedValue({
+      _id: "comparison-1",
+      recordType: "comparison",
+      sourcePrompt: "prompt-1",
+      sourceVersion: 2,
+      promptTitle: "Comparison prompt",
+      resolvedPrompt: "Resolved comparison prompt",
+      variableValues: { topic: "Launch" },
+      input: "Keep it concise",
+      provider: null,
+      model: "",
+      temperature: 0.4,
+      response: "",
+      status: "partial",
+      message: "",
+      createdAt: "2026-03-01T10:00:00.000Z",
+      results: [
+        {
+          provider: "google-gemini",
+          model: "gemini-3.8-flash",
+          status: "completed",
+          response: "Gemini answer",
+          message: "",
+          durationMs: 125,
+          usage: { inputTokens: 4, outputTokens: 3, totalTokens: 7 },
+          completedAt: "2026-03-01T10:00:01.000Z",
+        },
+        {
+          provider: "ollama",
+          model: "llama3.2",
+          status: "failed",
+          response: "",
+          message: "Safe provider failure",
+          durationMs: 80,
+          completedAt: "2026-03-01T10:00:01.000Z",
+        },
+      ],
+    });
+
+    const onExecutionRetried = vi.fn();
+    render(
+      <ExecutionHistory
+        refreshKey={0}
+        onExecutionRetried={onExecutionRetried}
+      />,
+    );
+    await flushInitialHistory();
+
+    expect(screen.getByText("Comparison prompt")).toBeTruthy();
+    expect(screen.getByText(/Comparison · Partial success/)).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Details" }));
+      await Promise.resolve();
+    });
+    expect(screen.getByText("Gemini answer")).toBeTruthy();
+    expect(screen.getByText("Safe provider failure")).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /retry/i }));
+      await Promise.resolve();
+    });
+    expect(retryPlaygroundExecution).toHaveBeenCalledWith("comparison-1");
   });
 });

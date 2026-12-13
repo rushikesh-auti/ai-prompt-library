@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiClient } from "./apiClient";
 import {
+  createPlaygroundComparison,
   createPlaygroundExecution,
   deletePlaygroundExecution,
   getPlaygroundExecution,
   getPlaygroundExecutions,
+  getPlaygroundModelCatalog,
   retryPlaygroundExecution,
 } from "./playgroundApi";
 
@@ -14,6 +16,61 @@ vi.mock("./apiClient", () => ({
 
 describe("playground API", () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it("loads the model catalog and submits a comparison", async () => {
+    const catalog = {
+      providers: [
+        {
+          id: "google-gemini",
+          name: "Google Gemini",
+          available: true,
+          models: [
+            { id: "gemini-3.8-flash", name: "Gemini 3.8 Flash", available: true },
+          ],
+        },
+        {
+          id: "ollama",
+          name: "Ollama",
+          available: true,
+          models: [
+            { id: "llama3.2:latest", name: "llama3.2:latest", available: true },
+          ],
+        },
+      ],
+    };
+    vi.mocked(apiClient.get).mockResolvedValue({
+      data: { data: catalog },
+    } as never);
+    await expect(getPlaygroundModelCatalog()).resolves.toEqual(catalog);
+    expect(apiClient.get).toHaveBeenCalledWith("/playground/models");
+
+    const comparison = {
+      _id: "comparison-1",
+      recordType: "comparison",
+      status: "partial",
+      results: [],
+    };
+    vi.mocked(apiClient.post).mockResolvedValue({
+      data: { data: comparison },
+    } as never);
+    const request = {
+      promptId: "prompt-1",
+      variableValues: { topic: "Launch" },
+      input: "Keep it concise",
+      temperature: 0.4,
+      models: [
+        { provider: "google-gemini" as const, model: "gemini-3.8-flash" },
+        { provider: "ollama" as const, model: "llama3.2:latest" },
+      ],
+    };
+    await expect(createPlaygroundComparison(request)).resolves.toEqual(
+      comparison,
+    );
+    expect(apiClient.post).toHaveBeenCalledWith(
+      "/playground/comparisons",
+      request,
+    );
+  });
 
   it("submits execution input through the authenticated API client", async () => {
     const execution = {
