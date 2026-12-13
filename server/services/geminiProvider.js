@@ -72,7 +72,7 @@ const createGeminiProvider = ({
   });
 
   return {
-    async execute({ prompt, input = "", model, temperature }) {
+    async execute({ prompt, input = "", model, temperature, signal }) {
       if (!GEMINI_MODELS.includes(model)) {
         return {
           response: "",
@@ -97,12 +97,17 @@ const createGeminiProvider = ({
         if (model === "gemini-3.5-flash-lite" && temperature != null) {
           generationConfig.temperature = temperature;
         }
-        const result = await client.interactions.create({
+        const request = {
           model,
           input: requestInput,
           store: false,
           generation_config: generationConfig,
-        });
+        };
+        const result = signal
+          ? await client.interactions.create(request, {
+              fetch_options: { signal },
+            })
+          : await client.interactions.create(request);
         if (typeof result.output_text !== "string") {
           return {
             response: "",

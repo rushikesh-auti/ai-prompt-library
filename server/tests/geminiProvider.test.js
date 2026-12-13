@@ -96,6 +96,40 @@ describe("Gemini provider adapter", () => {
     );
   });
 
+  test("forwards comparison cancellation and reports an aborted request as a timeout", async () => {
+    const create = jest.fn(
+      (_request, options) =>
+        new Promise((_resolve, reject) => {
+          const { signal } = options.fetch_options;
+          const rejectOnAbort = () => reject({ name: "AbortError" });
+          if (signal.aborted) {
+            rejectOnAbort();
+          } else {
+            signal.addEventListener("abort", rejectOnAbort, { once: true });
+          }
+        }),
+    );
+    const { adapter } = createProvider(create);
+    const controller = new AbortController();
+
+    const execution = adapter.execute({
+      prompt: "Write a summary.",
+      model: DEFAULT_GEMINI_MODEL,
+      signal: controller.signal,
+    });
+    controller.abort();
+
+    await expect(execution).resolves.toEqual({
+      response: "",
+      status: "failed",
+      message: "The Gemini request timed out. Please try again.",
+    });
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({ model: DEFAULT_GEMINI_MODEL }),
+      { fetch_options: { signal: controller.signal } },
+    );
+  });
+
   test("rejects requests over the configured size before calling Gemini", async () => {
     const create = jest.fn();
     const { adapter } = createProvider(create);
