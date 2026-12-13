@@ -56,6 +56,9 @@ const getOllamaProviderCatalog = async (adapter, signal) => {
       id: "ollama",
       name: "Ollama",
       available: true,
+      ...(models.length === 0
+        ? { message: "Ollama is running, but no local models are installed." }
+        : {}),
       models: models.map((model) => ({
         id: model.id,
         name: model.name,

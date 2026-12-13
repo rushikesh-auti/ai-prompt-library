@@ -101,6 +101,26 @@ describe("model catalog", () => {
     ]);
   });
 
+  test("reports a running Ollama provider with no installed models", async () => {
+    getProviderAdapter.mockImplementation((provider) =>
+      provider === "ollama"
+        ? { listModels: jest.fn().mockResolvedValue([]) }
+        : undefined,
+    );
+
+    const catalog = await getModelCatalog(["ollama"]);
+
+    expect(catalog.providers).toEqual([
+      {
+        id: "ollama",
+        name: "Ollama",
+        available: true,
+        message: "Ollama is running, but no local models are installed.",
+        models: [],
+      },
+    ]);
+  });
+
   test("validates selected providers and current model availability server-side", async () => {
     getProviderAdapter.mockImplementation((provider) => {
       if (provider === "google-gemini") return { execute: jest.fn() };
