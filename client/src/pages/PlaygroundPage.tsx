@@ -96,8 +96,7 @@ export default function PlaygroundPage() {
   const [input, setInput] = useState("");
   const [selectedModel, setSelectedModel] =
     useState<string>(DEFAULT_GEMINI_MODEL);
-  const [executionMode, setExecutionMode] =
-    useState<ExecutionMode>("single");
+  const [executionMode, setExecutionMode] = useState<ExecutionMode>("single");
   const [comparisonSelections, setComparisonSelections] = useState<
     ComparisonModelSelection[]
   >([]);
@@ -474,8 +473,8 @@ export default function PlaygroundPage() {
                           ))}
                         </select>
                         <span className="mt-1 block text-xs font-normal text-slate-500 dark:text-slate-400">
-                          Gemini uses the server-side API key. Ollama is available
-                          only when configured on the server.
+                          Gemini uses the server-side API key. Ollama is
+                          available only when configured on the server.
                         </span>
                       </label>
                       {executionProvider === "google-gemini" && (
@@ -575,7 +574,7 @@ export default function PlaygroundPage() {
                       </span>
                     </span>
                   </summary>
-                  <pre className="mx-4 mb-4 max-h-72 overflow-y-auto whitespace-pre-wrap break-words rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs leading-6 text-slate-700 dark:border-slate-800 dark:bg-slate-950/70 dark:text-slate-200 sm:mx-5">
+                  <pre className="mx-4 mb-4 max-h-72 overflow-y-auto whitespace-pre-wrap wrap-break-word rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs leading-6 text-slate-700 dark:border-slate-800 dark:bg-slate-950/70 dark:text-slate-200 sm:mx-5">
                     {preview}
                   </pre>
                 </details>
@@ -669,10 +668,9 @@ export default function PlaygroundPage() {
                 </div>
                 <div
                   aria-live="polite"
-                  className="min-h-36 whitespace-pre-wrap break-words rounded-lg bg-white p-3 text-sm leading-6 text-slate-600 dark:bg-slate-900 dark:text-slate-300"
+                  className="min-h-36 whitespace-pre-wrap wrap-break-word rounded-lg bg-white p-3 text-sm leading-6 text-slate-600 dark:bg-slate-900 dark:text-slate-300"
                 >
-                  {executionMode === "comparison" &&
-                  comparisonRunning ? (
+                  {executionMode === "comparison" && comparisonRunning ? (
                     <span
                       role="status"
                       className="inline-flex items-center gap-2 text-slate-500"
