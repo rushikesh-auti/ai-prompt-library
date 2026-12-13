@@ -256,6 +256,9 @@ export default function PlaygroundPage() {
     if (retried.recordType === "comparison") {
       setExecutionMode("comparison");
       setComparison(retried);
+    } else {
+      setExecutionMode("single");
+      setComparison(null);
     }
   };
 
