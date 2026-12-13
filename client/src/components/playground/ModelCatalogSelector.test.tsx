@@ -88,4 +88,27 @@ describe("ModelCatalogSelector", () => {
       "Catalog unavailable",
     );
   });
+
+  it("explains when Ollama is available but has no installed models", async () => {
+    vi.mocked(getPlaygroundModelCatalog).mockResolvedValue({
+      providers: [
+        {
+          id: "ollama",
+          name: "Ollama",
+          available: true,
+          message: "Ollama is running, but no local models are installed.",
+          models: [],
+        },
+      ],
+    });
+    render(<ModelCatalogSelector value={[]} onChange={vi.fn()} />);
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(screen.getByRole("status").textContent).toContain(
+      "Ollama is running, but no local models are installed.",
+    );
+  });
 });

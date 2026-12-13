@@ -113,7 +113,15 @@ export default function ModelCatalogSelector({
                 {provider.message}
               </p>
             )}
-            {provider.available && (
+            {provider.available && provider.models.length === 0 && (
+              <p
+                role="status"
+                className="mt-1 text-xs text-slate-500 dark:text-slate-400"
+              >
+                {provider.message || "No models are currently available."}
+              </p>
+            )}
+            {provider.available && provider.models.length > 0 && (
               <div className="mt-2 grid gap-2 sm:grid-cols-2">
                 {provider.models.map((model) => {
                   const selected = value.some(
